@@ -1,0 +1,217 @@
+"""Modelo de dados.
+
+Regra de ouro do projeto: primeiro preservar o dado, depois processar.
+Por isso `raw_results` e append-only e e a unica fonte de verdade. Todas as
+tabelas derivadas carregam `processor_version` e podem ser descartadas e
+reconstruidas a partir do bruto.
+
+`poll_log` existe separada de `snapshots` de proposito. Sem ela e impossivel
+distinguir "o TSE nao publicou nada novo" de "o collector estava fora do ar",
+e a camada de analise leria uma falha nossa como interrupcao da apuracao.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class RawResult(Base):
+    """Payload original recebido do TSE, antes de qualquer transformacao."""
+
+    __tablename__ = "raw_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    source: Mapped[str] = mapped_column(String(32))
+    ambiente: Mapped[str] = mapped_column(String(32))
+    ciclo: Mapped[str] = mapped_column(String(16))
+    eleicao: Mapped[int] = mapped_column(Integer, index=True)
+    file_type: Mapped[str] = mapped_column(String(8))
+    abrangencia: Mapped[str] = mapped_column(String(8))
+    cargo: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    url: Mapped[str] = mapped_column(Text)
+    http_status: Mapped[int] = mapped_column(Integer)
+    etag: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_modified: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    payload_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[dict] = mapped_column(JSONB)
+    disk_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    processed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    processor_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    snapshots: Mapped[list["Snapshot"]] = relationship(back_populates="raw_result")
+
+    __table_args__ = (
+        # Mesmo conteudo para a mesma URL nao gera linha nova.
+        UniqueConstraint("url", "payload_sha256", name="uq_raw_url_hash"),
+    )
+
+
+class PollLog(Base):
+    """Toda tentativa de coleta, inclusive as que nao mudaram nada ou falharam."""
+
+    __tablename__ = "poll_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    polled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    url: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(String(16), index=True)
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payload_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Snapshot(Base):
+    """Estado da apuracao de um cargo numa abrangencia, num instante do TSE.
+
+    Nao existe instantaneo atomico do pais: o `idg` do TSE e unico por arquivo
+    gerado, nao por carga. Cada snapshot vale para a abrangencia do seu arquivo.
+    """
+
+    __tablename__ = "snapshots"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    raw_result_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("raw_results.id"), index=True
+    )
+    raw_result: Mapped[RawResult] = relationship(back_populates="snapshots")
+
+    source: Mapped[str] = mapped_column(String(32))
+    ambiente: Mapped[str] = mapped_column(String(32))
+    eleicao: Mapped[int] = mapped_column(Integer, index=True)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer, index=True)
+    tipo_abrangencia: Mapped[str] = mapped_column(String(8))
+    codigo_abrangencia: Mapped[str] = mapped_column(String(8), index=True)
+
+    idg: Mapped[str] = mapped_column(String(32))
+    #: Horario de geracao do arquivo, informado pelo TSE.
+    gerado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    #: Horario da totalizacao. Autoritativo para analise temporal.
+    totalizado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    #: Horario em que *nos* recebemos. Nunca usar para calculo de velocidade.
+    coletado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    final: Mapped[bool] = mapped_column(Boolean, default=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    processor_version: Mapped[str] = mapped_column(String(32))
+    inconsistencias: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "eleicao",
+            "cargo",
+            "codigo_abrangencia",
+            "payload_sha256",
+            name="uq_snapshot_conteudo",
+        ),
+        Index("ix_snapshot_serie", "eleicao", "cargo", "codigo_abrangencia",
+              "totalizado_em"),
+    )
+
+
+class _TotaisMixin:
+    secoes_totais: Mapped[int] = mapped_column(Integer, default=0)
+    secoes_totalizadas: Mapped[int] = mapped_column(Integer, default=0)
+    secoes_nao_totalizadas: Mapped[int] = mapped_column(Integer, default=0)
+    pct_secoes_totalizadas: Mapped[float] = mapped_column(
+        Numeric(7, 4), default=0
+    )
+
+    eleitorado: Mapped[int] = mapped_column(BigInteger, default=0)
+    comparecimento: Mapped[int] = mapped_column(BigInteger, default=0)
+    abstencao: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    total_votos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_validos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_brancos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_nulos: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class NationalResult(Base, _TotaisMixin):
+    """Totais de abrangencia `br` para um snapshot."""
+
+    __tablename__ = "national_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("snapshots.id"), unique=True, index=True
+    )
+
+
+class StateResult(Base, _TotaisMixin):
+    """Totais de uma UF para um snapshot."""
+
+    __tablename__ = "state_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("snapshots.id"), index=True
+    )
+    uf: Mapped[str] = mapped_column(String(2), index=True)
+
+    __table_args__ = (UniqueConstraint("snapshot_id", "uf", name="uq_state_snapshot"),)
+
+
+class CandidateResult(Base):
+    """Votos de um candidato dentro de um snapshot.
+
+    `percentual` e o valor publicado pelo TSE (`pvap`), nao um recalculo nosso.
+    Qualquer percentual derivado por nos pertence a camada de analise e deve
+    ser rotulado como calculo, nunca como dado oficial.
+    """
+
+    __tablename__ = "candidate_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("snapshots.id"), index=True
+    )
+
+    numero: Mapped[str] = mapped_column(String(8), index=True)
+    nome: Mapped[str] = mapped_column(String(128))
+    sq_candidato: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    partido: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    votos: Mapped[int] = mapped_column(BigInteger, default=0)
+    percentual: Mapped[float] = mapped_column(Numeric(7, 4), default=0)
+    situacao: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    eleito: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        UniqueConstraint("snapshot_id", "numero", name="uq_cand_snapshot"),
+    )
