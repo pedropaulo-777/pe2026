@@ -11,8 +11,13 @@ class Settings(BaseSettings):
 
     tse_profile: str = "oficial"
     tse_ciclo: str = "ele2026"
-    tse_eleicao: int = 6257
     tse_cargo: int = 1
+    #: Turno a coletar. O codigo da eleicao e descoberto a partir dele no
+    #: `ele-c.json` do TSE, entao virar para o 2o turno e trocar 1 por 2.
+    tse_turno: int = 1
+    #: Sobrescreve a descoberta e fixa o codigo da eleicao. Use apenas para
+    #: reprocessar um pleito antigo; no dia da apuracao, deixe vazio.
+    tse_eleicao: int | None = None
     tse_max_rps: float = 4.0
     tse_poll_interval_s: int = 30
 

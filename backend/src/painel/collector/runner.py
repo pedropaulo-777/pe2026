@@ -7,6 +7,7 @@ monta essa lista e executa o ciclo preservar -> materializar.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 import httpx
@@ -16,6 +17,7 @@ from painel.collector.raw_store import AlvoColeta, preservar, registrar_poll, ul
 from painel.collector.sources.tse import TseSource, get_profile
 from painel.config import Settings, get_settings
 from painel.db.session import session_scope
+from painel.processing.parsers.ea11 import parse_ea11, resolver_eleicao
 from painel.processing.snapshots import PayloadDesatualizado, materializar
 
 logger = logging.getLogger(__name__)
@@ -129,6 +131,52 @@ async def coletar_uma_vez(
     return contagem
 
 
+async def descobrir_eleicao(
+    fetcher: TseFetcher, source: TseSource, settings: Settings
+) -> int:
+    """Resolve o codigo da eleicao a partir do `ele-c.json` do TSE.
+
+    O TSE nao publicou os codigos do 2o turno na pagina de informacoes
+    tecnicas; a FAQ oficial manda obte-los deste arquivo. Descobrir em vez de
+    fixar evita montar URL inexistente, e 404 repetido bloqueia o IP.
+    """
+    if settings.tse_eleicao is not None:
+        logger.warning(
+            "usando eleicao fixa %s do ambiente; descoberta ignorada",
+            settings.tse_eleicao,
+        )
+        return settings.tse_eleicao
+
+    url = source.ele_config_url()
+    outcome = await fetcher.fetch(url)
+    if outcome.body is None:
+        raise RuntimeError(
+            f"nao foi possivel ler a configuracao de eleicoes em {url}: "
+            f"{outcome.status.value} ({outcome.detail})"
+        )
+
+    config = parse_ea11(json.loads(outcome.body.decode("utf-8")))
+
+    esperado = source.expected_ambiente_flag
+    if esperado is not None and config.ambiente_flag != esperado:
+        raise RuntimeError(
+            f"configuracao veio do ambiente {config.ambiente_flag!r}, "
+            f"esperado {esperado!r}. Recusando para nao misturar ambientes."
+        )
+
+    eleicao = resolver_eleicao(
+        config, source.ciclo, settings.tse_cargo, settings.tse_turno
+    )
+    logger.info(
+        "eleicao descoberta: %s (ciclo=%s cargo=%s turno=%s)",
+        eleicao,
+        source.ciclo,
+        settings.tse_cargo,
+        settings.tse_turno,
+    )
+    return eleicao
+
+
 async def executar(
     settings: Settings | None = None,
     *,
@@ -138,22 +186,24 @@ async def executar(
     """Roda o collector. `ciclos=None` roda indefinidamente."""
     settings = settings or get_settings()
     source = TseSource(profile=get_profile(settings.tse_profile), ciclo=settings.tse_ciclo)
-    alvos = montar_alvos(
-        source, settings.tse_eleicao, settings.tse_cargo, incluir_ufs=incluir_ufs
-    )
-
-    logger.info(
-        "collector iniciado: perfil=%s eleicao=%s cargo=%s alvos=%d intervalo=%ss",
-        source.name,
-        settings.tse_eleicao,
-        settings.tse_cargo,
-        len(alvos),
-        settings.tse_poll_interval_s,
-    )
 
     limits = httpx.Limits(max_connections=10, max_keepalive_connections=10)
     async with httpx.AsyncClient(timeout=20.0, limits=limits, http2=False) as client:
         fetcher = TseFetcher(client, max_rps=settings.tse_max_rps)
+        eleicao = await descobrir_eleicao(fetcher, source, settings)
+        alvos = montar_alvos(
+            source, eleicao, settings.tse_cargo, incluir_ufs=incluir_ufs
+        )
+
+        logger.info(
+            "collector iniciado: perfil=%s eleicao=%s cargo=%s alvos=%d intervalo=%ss",
+            source.name,
+            eleicao,
+            settings.tse_cargo,
+            len(alvos),
+            settings.tse_poll_interval_s,
+        )
+
         restantes = ciclos
         while restantes is None or restantes > 0:
             contagem = await coletar_uma_vez(fetcher, alvos, settings)
