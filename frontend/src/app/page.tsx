@@ -1,7 +1,7 @@
 "use client";
 
 import { Evolucao } from "@/components/Evolucao";
-import { MapaBrasil2D } from "@/components/MapaBrasil2D";
+import { MapaEleitoral } from "@/components/MapaEleitoral";
 import { Placar } from "@/components/Placar";
 import { StatusBar } from "@/components/StatusBar";
 import { TabelaUfs } from "@/components/TabelaUfs";
@@ -51,7 +51,7 @@ export default function Painel() {
           <Placar dados={resultado} />
           <Totalizacao dados={resultado} />
           <Evolucao gatilho={resultado.snapshot_id} />
-          <MapaBrasil2D gatilho={resultado.snapshot_id} />
+          <MapaEleitoral gatilho={resultado.snapshot_id} />
           <TabelaUfs gatilho={resultado.snapshot_id} />
         </>
       )}
