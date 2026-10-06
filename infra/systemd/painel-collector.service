@@ -1,0 +1,57 @@
+[Unit]
+Description=Painel Eleitoral - collector de resultados do TSE
+Documentation=file:///home/pp/pe2026/backend/README.md
+# O collector precisa de rede e banco. Wants, e nao Requires, para que uma
+# indisponibilidade momentanea do PostgreSQL nao derrube o servico: o proprio
+# collector trata a falha e segue tentando.
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+# Nunca desistir de reiniciar. O padrao do systemd e abandonar o servico apos
+# algumas falhas seguidas; na noite da apuracao, um servico abandonado perde
+# dado que nao se recupera.
+# Esta chave pertence a [Unit]. Em [Service] ela e silenciosamente ignorada.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pp
+Group=pp
+WorkingDirectory=/home/pp/pe2026/backend
+EnvironmentFile=/home/pp/pe2026/backend/.env
+ExecStart=/home/pp/pe2026/backend/.venv/bin/python -m painel.collector.runner
+
+# -- reinicio -----------------------------------------------------------
+# O limite de tentativas e desligado em [Unit], acima.
+Restart=always
+RestartSec=60
+
+# RestartSec alto e proposital. O backoff de 404 do fetcher vive na memoria do
+# processo, entao cada reinicio o perde e refaz as requisicoes. Enquanto os
+# arquivos do pleito nao existirem, isso produz 404 em rajada, e o TSE bloqueia
+# o IP por 10 minutos diante de multiplos 404. Reiniciar devagar limita o
+# estrago. Ver a regra de operacao no README antes de habilitar o servico
+# apontando para um pleito que ainda nao comecou.
+
+# -- sandbox ------------------------------------------------------------
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+# Unico caminho que o collector escreve: os payloads brutos preservados.
+ReadWritePaths=/home/pp/pe2026/var
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+# -- log ----------------------------------------------------------------
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=painel-collector
+
+[Install]
+WantedBy=multi-user.target

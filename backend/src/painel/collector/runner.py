@@ -237,6 +237,11 @@ def main() -> None:
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
+    # O httpx registra uma linha por requisicao. Com 30 alvos a cada 30s, uma
+    # noite de apuracao gera dezenas de milhares de linhas e enterra as
+    # mensagens que importam. Erros de rede continuam aparecendo.
+    for ruidoso in ("httpx", "httpcore"):
+        logging.getLogger(ruidoso).setLevel(logging.WARNING)
     asyncio.run(executar(settings, ciclos=args.ciclos, incluir_ufs=not args.sem_ufs))
 
 
