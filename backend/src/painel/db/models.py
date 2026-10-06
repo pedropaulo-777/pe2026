@@ -129,7 +129,13 @@ class Snapshot(Base):
     final: Mapped[bool] = mapped_column(Boolean, default=False)
     payload_sha256: Mapped[str] = mapped_column(String(64))
     processor_version: Mapped[str] = mapped_column(String(32))
-    inconsistencias: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    #: `none_as_null` e obrigatorio aqui. Sem ele, o SQLAlchemy grava o escalar
+    #: JSON `null` em vez de NULL do SQL, e qualquer consulta por
+    #: `inconsistencias IS NOT NULL` passa a casar com todas as linhas --
+    #: um alarme falso de divergencia em 100% dos snapshots.
+    inconsistencias: Mapped[list | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
 
     __table_args__ = (
         UniqueConstraint(
