@@ -129,11 +129,18 @@ async def coletar_uma_vez(
     return contagem
 
 
-async def executar(settings: Settings | None = None, *, ciclos: int | None = None) -> None:
+async def executar(
+    settings: Settings | None = None,
+    *,
+    ciclos: int | None = None,
+    incluir_ufs: bool = True,
+) -> None:
     """Roda o collector. `ciclos=None` roda indefinidamente."""
     settings = settings or get_settings()
     source = TseSource(profile=get_profile(settings.tse_profile), ciclo=settings.tse_ciclo)
-    alvos = montar_alvos(source, settings.tse_eleicao, settings.tse_cargo)
+    alvos = montar_alvos(
+        source, settings.tse_eleicao, settings.tse_cargo, incluir_ufs=incluir_ufs
+    )
 
     logger.info(
         "collector iniciado: perfil=%s eleicao=%s cargo=%s alvos=%d intervalo=%ss",
@@ -159,12 +166,28 @@ async def executar(settings: Settings | None = None, *, ciclos: int | None = Non
 
 
 def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Collector de resultados do TSE")
+    parser.add_argument(
+        "--ciclos",
+        type=int,
+        default=None,
+        help="numero de ciclos a executar; omitido roda indefinidamente",
+    )
+    parser.add_argument(
+        "--sem-ufs",
+        action="store_true",
+        help="coleta apenas a abrangencia nacional, util para teste rapido",
+    )
+    args = parser.parse_args()
+
     settings = get_settings()
     logging.basicConfig(
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
-    asyncio.run(executar(settings))
+    asyncio.run(executar(settings, ciclos=args.ciclos, incluir_ufs=not args.sem_ufs))
 
 
 if __name__ == "__main__":
