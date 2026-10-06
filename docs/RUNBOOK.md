@@ -37,19 +37,78 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ## 2. Ensaio geral — até D-3 (até 22/10)
 
-Reproduzir o 1º turno inteiro pelo pipeline, em velocidade acelerada, por
-várias horas seguidas. É o único jeito de descobrir vazamento de memória,
-conexão de banco que apodrece ou travamento antes que custe caro.
+Roda o pipeline inteiro contra progressão sintética, em velocidade acelerada,
+por horas. É o único jeito de achar vazamento de memória, conexão de banco que
+apodrece ou travamento antes que custe caro.
 
-Observar durante o ensaio:
+O dado do ensaio é sintético e **nunca se confunde com o oficial**: sai com
+`f="e"`, grava no schema `ensaio` e em `var/ensaio`. O serviço oficial do
+systemd continua rodando em paralelo, intocado.
+
+### 2.1 Preparar schema isolado
 
 ```bash
-systemctl show painel-collector -p MemoryCurrent   # cresce sem parar?
-journalctl -u painel-collector --since "1 hour ago" | grep -iE "error|warn"
+cd ~/pe2026/backend
+URL="$(sed -n 's/^DATABASE_URL=//p' .env)"
+psql "${URL/postgresql+psycopg:\/\//postgresql://}" -q -c "DROP SCHEMA IF EXISTS ensaio CASCADE; CREATE SCHEMA ensaio;"
+ALEMBIC_URL="${URL}?options=-csearch_path%3Densaio" ./.venv/bin/alembic upgrade head
+rm -rf ~/pe2026/var/ensaio
 ```
 
-Referência do estado saudável em repouso: ~58 MB de memória, ciclo de 30 alvos
-em ~7 segundos.
+### 2.2 Subir o servidor sintético
+
+```bash
+cd ~/pe2026/backend
+nohup ./.venv/bin/python tools/ensaio_server.py \
+  --payloads "$(ls -d ~/pe2026/var/raw/oficial/6257/*/ | head -1)" \
+  --config tests/fixtures/tse/ele-c.json \
+  --duracao 1800 --porta 8099 > /tmp/ensaio_server.log 2>&1 &
+echo $! > /tmp/ensaio_server.pid
+```
+
+### 2.3 Subir o collector do ensaio
+
+```bash
+cd ~/pe2026/backend
+URL="$(sed -n 's/^DATABASE_URL=//p' .env)"
+nohup env TSE_PROFILE=ensaio TSE_BASE_URL=http://127.0.0.1:8099 \
+  TSE_POLL_INTERVAL_S=5 TSE_MAX_RPS=50 RAW_DIR=/home/pp/pe2026/var/ensaio \
+  DATABASE_URL="${URL}?options=-csearch_path%3Densaio" \
+  ./.venv/bin/python -m painel.collector.runner > /tmp/ensaio_collector.log 2>&1 &
+echo $! > /tmp/ensaio_collector.pid
+```
+
+### 2.4 Acompanhar
+
+```bash
+curl -s http://127.0.0.1:8099/estado
+ps -o rss=,etimes= -p "$(cat /tmp/ensaio_collector.pid)"
+grep -a -icE "traceback|integrityerror|duplicate key" /tmp/ensaio_collector.log
+```
+
+### 2.5 Encerrar
+
+```bash
+kill "$(cat /tmp/ensaio_collector.pid)" "$(cat /tmp/ensaio_server.pid)"
+```
+
+> **Nunca use `pkill -f` nem `pgrep -f` com um padrão que apareça na própria
+> linha de comando que você está digitando.** O padrão casa com o shell que o
+> executa e mata a própria sessão — e, pior, pode deixar processos vivos que
+> você acha que matou, rodando dois collectors contra o mesmo schema. Mate por
+> PID explícito, ou quebre o padrão com classe de caractere
+> (`painel.collector.runn[e]r`).
+
+### 2.6 Referência de estado saudável
+
+| Medida | Valor observado |
+|---|---|
+| Memória do collector em repouso | ~58 MB (serviço oficial) |
+| Memória do collector no arranque | ~27 MB |
+| Ciclo de 30 alvos contra o TSE | ~7 s |
+| Ciclo de 30 alvos contra o servidor local | ~0,3 s |
+| Divergências esperadas | **0** |
+| Erros de integridade esperados | **0** |
 
 ## 3. Véspera — 24/10
 

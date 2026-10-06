@@ -43,7 +43,11 @@ def _escalar(valor: str | None, fracao: Decimal) -> int:
 
 
 def progredir(
-    payload_final: dict, fracao: Decimal, *, instante: datetime | None = None
+    payload_final: dict,
+    fracao: Decimal,
+    *,
+    instante: datetime | None = None,
+    vies: Decimal = Decimal(0),
 ) -> dict:
     """Estado intermediario correspondente a `fracao` da totalizacao.
 
@@ -117,10 +121,27 @@ def progredir(
     ]
     if candidatos:
         escalados = [_escalar(c.get("vap"), fracao) for c in candidatos]
+
+        # Vies regional sintetico. Escalar todo mundo pela mesma fracao faria os
+        # percentuais ficarem congelados do inicio ao fim, e o ensaio nao
+        # exercitaria grafico de evolucao, mudanca de lideranca nem a futura
+        # camada estatistica. O vies desloca votos entre os dois primeiros,
+        # decaindo conforme a totalizacao avanca -- imitando a ordem de chegada
+        # das regioes, que e a causa benigna mais comum de variacao brusca.
+        if vies and len(escalados) >= 2:
+            intensidade = vies * (Decimal(1) - fracao)
+            desloca = int(
+                (Decimal(escalados[0] + escalados[1]) * intensidade).to_integral_value(
+                    ROUND_HALF_UP
+                )
+            )
+            escalados[0] = max(0, escalados[0] + desloca)
+            escalados[1] = max(0, escalados[1] - desloca)
+
         sobra = validos - sum(escalados)
-        if escalados:
-            maior = max(range(len(escalados)), key=lambda i: escalados[i])
-            escalados[maior] = max(0, escalados[maior] + sobra)
+        maior = max(range(len(escalados)), key=lambda i: escalados[i])
+        escalados[maior] = max(0, escalados[maior] + sobra)
+
         for cand, votos_cand in zip(candidatos, escalados):
             cand["vap"] = str(votos_cand)
             cand["pvap"] = _pct(votos_cand, validos)

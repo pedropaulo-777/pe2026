@@ -1,0 +1,126 @@
+"""Modelos de resposta da API.
+
+A separacao entre dado oficial e calculo derivado e estrutural, nao
+convencional: todo numero vindo do TSE fica sob `oficial`, e todo numero
+calculado por nos fica sob `derivado`. O frontend nao precisa saber a origem de
+cada campo -- a forma da resposta ja diz.
+
+Percentuais saem como string com a mesma precisao publicada pelo TSE, para que
+nenhum arredondamento de ponto flutuante apareca na tela.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, field_serializer
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("*", when_used="json")
+    def _decimal_como_string(self, valor):  # noqa: ANN001
+        if isinstance(valor, Decimal):
+            return f"{valor:.2f}"
+        return valor
+
+
+class Candidato(_Base):
+    numero: str
+    nome: str
+    partido: str | None
+    votos: int
+    percentual: Decimal
+    situacao: str | None
+    eleito: bool
+
+
+class Secoes(_Base):
+    totais: int
+    totalizadas: int
+    nao_totalizadas: int
+    percentual: Decimal
+
+
+class Eleitorado(_Base):
+    aptos: int
+    comparecimento: int
+    abstencao: int
+
+
+class Votos(_Base):
+    total: int
+    validos: int
+    brancos: int
+    nulos: int
+
+
+class Derivado(_Base):
+    """Calculado por nos a partir dos numeros oficiais. Nunca e dado do TSE."""
+
+    diferenca_absoluta: int | None
+    diferenca_percentual: Decimal | None
+    votos_restantes_estimados: int | None
+    lider_numero: str | None
+
+
+class ResultadoAbrangencia(_Base):
+    """Estado da apuracao numa abrangencia, num instante."""
+
+    origem: str = "oficial"
+    snapshot_id: int
+    eleicao: int
+    turno: int
+    cargo: int
+    abrangencia: str
+    tipo_abrangencia: str
+    final: bool
+    #: Horario da totalizacao informado pelo TSE. Autoritativo.
+    totalizado_em: datetime | None
+    #: Horario em que nos recebemos. Nunca usar para analise temporal.
+    coletado_em: datetime
+    secoes: Secoes
+    eleitorado: Eleitorado
+    votos: Votos
+    candidatos: list[Candidato]
+    derivado: Derivado
+    inconsistencias: list[str] | None = None
+
+
+class PontoTimeline(_Base):
+    """Um instante da serie historica, para graficos de evolucao."""
+
+    snapshot_id: int
+    totalizado_em: datetime | None
+    percentual_totalizado: Decimal
+    votos_validos: int
+    por_candidato: dict[str, int]
+
+
+class ResumoUf(_Base):
+    uf: str
+    final: bool
+    totalizado_em: datetime | None
+    percentual_totalizado: Decimal
+    votos_validos: int
+    lider_numero: str | None
+    lider_nome: str | None
+    lider_partido: str | None
+    lider_votos: int | None
+    lider_percentual: Decimal | None
+    diferenca_para_segundo: int | None
+
+
+class StatusColeta(_Base):
+    """Saude da coleta. Permite a tela distinguir 'TSE parado' de 'coletor caiu'."""
+
+    ultima_coleta: datetime | None
+    ultimo_dado_oficial: datetime | None
+    coletas_ultima_hora: int
+    desfechos_ultima_hora: dict[str, int]
+    snapshots_total: int
+    #: Intervalo configurado entre ciclos de coleta. A tela precisa dele para
+    #: julgar atraso: um limiar fixo acusaria falha durante operacao normal
+    #: sempre que o intervalo ocioso fosse maior que esse limiar.
+    intervalo_coleta_s: int

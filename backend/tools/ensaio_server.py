@@ -76,6 +76,34 @@ def instante_simulado() -> datetime:
     return INICIO_SIMULADO + JANELA_SIMULADA * float(fracao_atual())
 
 
+def _semente(uf: str) -> int:
+    """Valor estavel por abrangencia, para que cada ensaio seja reproduzivel."""
+    return int(hashlib.sha256(uf.encode("utf-8")).hexdigest()[:8], 16)
+
+
+def ritmo(uf: str) -> Decimal:
+    """Velocidade relativa de totalizacao da abrangencia.
+
+    UFs reais nao totalizam juntas: as menores fecham antes, as maiores
+    arrastam. Sem essa variacao o ensaio mostraria todos os estados com o
+    mesmo percentual, e nao exercitaria mapa nem tabela por UF.
+    """
+    if uf == "br":
+        return Decimal(1)
+    return Decimal(70 + _semente(uf) % 61) / Decimal(100)
+
+
+def vies(uf: str) -> Decimal:
+    """Deslocamento sintetico entre os dois primeiros colocados.
+
+    Imita a ordem de chegada das regioes, causa benigna mais comum de variacao
+    brusca durante a apuracao.
+    """
+    if uf == "br":
+        return Decimal(_semente("brasil") % 7 - 3) / Decimal(100)
+    return Decimal(_semente(uf) % 21 - 10) / Decimal(100)
+
+
 def _responder(corpo: dict, request: Request) -> Response:
     """Serializa com ETag e honra If-None-Match, como a CDN do TSE."""
     texto = json.dumps(corpo, ensure_ascii=False, separators=(",", ":"))
@@ -109,8 +137,12 @@ async def dados(
     if tipo != "u":
         corpo = dict(final, f=FLAG_ENSAIO)
     else:
+        avanco = min(Decimal(1), fracao_atual() * ritmo(uf))
         corpo = progredir(
-            final, fracao_atual(), instante=instante_simulado()
+            final,
+            avanco,
+            instante=instante_simulado(),
+            vies=vies(uf),
         )
     return _responder(corpo, request)
 

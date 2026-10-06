@@ -1,0 +1,287 @@
+"""Consultas de leitura.
+
+Camada separada dos routers para que as consultas sejam testaveis sem HTTP.
+Nenhuma funcao aqui interpreta ou classifica: devolve o que esta gravado.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from painel.api import schemas
+from painel.config import get_settings
+from painel.db.models import (
+    CandidateResult,
+    NationalResult,
+    PollLog,
+    Snapshot,
+    StateResult,
+)
+
+
+def _ultimo_snapshot(
+    session: Session, eleicao: int, cargo: int, abrangencia: str
+) -> Snapshot | None:
+    return session.scalars(
+        select(Snapshot)
+        .where(
+            Snapshot.eleicao == eleicao,
+            Snapshot.cargo == cargo,
+            Snapshot.codigo_abrangencia == abrangencia,
+        )
+        .order_by(Snapshot.totalizado_em.desc().nullslast(), Snapshot.id.desc())
+        .limit(1)
+    ).first()
+
+
+def _candidatos(session: Session, snapshot_id: int) -> list[CandidateResult]:
+    return list(
+        session.scalars(
+            select(CandidateResult)
+            .where(CandidateResult.snapshot_id == snapshot_id)
+            .order_by(CandidateResult.votos.desc())
+        )
+    )
+
+
+def _derivar(
+    candidatos: list[CandidateResult], secoes_nao_totalizadas: int, secoes_totais: int,
+    votos_validos: int,
+) -> schemas.Derivado:
+    """Calculos nossos. Explicitamente separados do dado oficial.
+
+    `votos_restantes_estimados` e uma extrapolacao simples: a media de votos por
+    secao ja totalizada, aplicada as secoes que faltam. Nao e projecao de
+    resultado e nao diz nada sobre em quem esses votos irao.
+    """
+    if len(candidatos) < 2:
+        return schemas.Derivado(
+            diferenca_absoluta=None,
+            diferenca_percentual=None,
+            votos_restantes_estimados=None,
+            lider_numero=candidatos[0].numero if candidatos else None,
+        )
+
+    primeiro, segundo = candidatos[0], candidatos[1]
+    totalizadas = secoes_totais - secoes_nao_totalizadas
+    restantes = None
+    if totalizadas > 0 and secoes_nao_totalizadas > 0:
+        restantes = int(votos_validos / totalizadas * secoes_nao_totalizadas)
+
+    return schemas.Derivado(
+        diferenca_absoluta=primeiro.votos - segundo.votos,
+        diferenca_percentual=Decimal(primeiro.percentual) - Decimal(segundo.percentual),
+        votos_restantes_estimados=restantes,
+        lider_numero=primeiro.numero,
+    )
+
+
+def resultado_abrangencia(
+    session: Session, eleicao: int, cargo: int, abrangencia: str
+) -> schemas.ResultadoAbrangencia | None:
+    """Ultimo estado conhecido de uma abrangencia."""
+    snapshot = _ultimo_snapshot(session, eleicao, cargo, abrangencia)
+    if snapshot is None:
+        return None
+
+    if snapshot.tipo_abrangencia == "br":
+        totais = session.scalars(
+            select(NationalResult).where(NationalResult.snapshot_id == snapshot.id)
+        ).first()
+    else:
+        totais = session.scalars(
+            select(StateResult).where(StateResult.snapshot_id == snapshot.id)
+        ).first()
+    if totais is None:
+        return None
+
+    candidatos = _candidatos(session, snapshot.id)
+
+    return schemas.ResultadoAbrangencia(
+        snapshot_id=snapshot.id,
+        eleicao=snapshot.eleicao,
+        turno=snapshot.turno,
+        cargo=snapshot.cargo,
+        abrangencia=snapshot.codigo_abrangencia,
+        tipo_abrangencia=snapshot.tipo_abrangencia,
+        final=snapshot.final,
+        totalizado_em=snapshot.totalizado_em,
+        coletado_em=snapshot.coletado_em,
+        secoes=schemas.Secoes(
+            totais=totais.secoes_totais,
+            totalizadas=totais.secoes_totalizadas,
+            nao_totalizadas=totais.secoes_nao_totalizadas,
+            percentual=Decimal(totais.pct_secoes_totalizadas),
+        ),
+        eleitorado=schemas.Eleitorado(
+            aptos=totais.eleitorado,
+            comparecimento=totais.comparecimento,
+            abstencao=totais.abstencao,
+        ),
+        votos=schemas.Votos(
+            total=totais.total_votos,
+            validos=totais.votos_validos,
+            brancos=totais.votos_brancos,
+            nulos=totais.votos_nulos,
+        ),
+        candidatos=[schemas.Candidato.model_validate(c) for c in candidatos],
+        derivado=_derivar(
+            candidatos,
+            totais.secoes_nao_totalizadas,
+            totais.secoes_totais,
+            totais.votos_validos,
+        ),
+        inconsistencias=snapshot.inconsistencias,
+    )
+
+
+def timeline(
+    session: Session, eleicao: int, cargo: int, abrangencia: str = "br", limite: int = 500
+) -> list[schemas.PontoTimeline]:
+    """Serie historica ordenada pelo horario de totalizacao do TSE."""
+    snapshots = list(
+        session.scalars(
+            select(Snapshot)
+            .where(
+                Snapshot.eleicao == eleicao,
+                Snapshot.cargo == cargo,
+                Snapshot.codigo_abrangencia == abrangencia,
+            )
+            .order_by(Snapshot.totalizado_em.asc().nullsfirst(), Snapshot.id.asc())
+            .limit(limite)
+        )
+    )
+    if not snapshots:
+        return []
+
+    ids = [s.id for s in snapshots]
+
+    totais = {
+        linha.snapshot_id: linha
+        for linha in session.scalars(
+            select(NationalResult).where(NationalResult.snapshot_id.in_(ids))
+        )
+    }
+    totais.update(
+        {
+            linha.snapshot_id: linha
+            for linha in session.scalars(
+                select(StateResult).where(StateResult.snapshot_id.in_(ids))
+            )
+        }
+    )
+
+    por_snapshot: dict[int, dict[str, int]] = {}
+    for cand in session.scalars(
+        select(CandidateResult).where(CandidateResult.snapshot_id.in_(ids))
+    ):
+        por_snapshot.setdefault(cand.snapshot_id, {})[cand.numero] = cand.votos
+
+    pontos = []
+    for s in snapshots:
+        linha = totais.get(s.id)
+        if linha is None:
+            continue
+        pontos.append(
+            schemas.PontoTimeline(
+                snapshot_id=s.id,
+                totalizado_em=s.totalizado_em,
+                percentual_totalizado=Decimal(linha.pct_secoes_totalizadas),
+                votos_validos=linha.votos_validos,
+                por_candidato=por_snapshot.get(s.id, {}),
+            )
+        )
+    return pontos
+
+
+def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.ResumoUf]:
+    """Ultimo estado de cada UF, para o mapa e a tabela por estado."""
+    mais_recentes = (
+        select(
+            Snapshot.codigo_abrangencia.label("abr"),
+            func.max(Snapshot.id).label("snapshot_id"),
+        )
+        .where(
+            Snapshot.eleicao == eleicao,
+            Snapshot.cargo == cargo,
+            Snapshot.tipo_abrangencia != "br",
+        )
+        .group_by(Snapshot.codigo_abrangencia)
+        .subquery()
+    )
+
+    snapshots = list(
+        session.scalars(
+            select(Snapshot).join(mais_recentes, Snapshot.id == mais_recentes.c.snapshot_id)
+        )
+    )
+    if not snapshots:
+        return []
+
+    ids = [s.id for s in snapshots]
+    totais = {
+        linha.snapshot_id: linha
+        for linha in session.scalars(
+            select(StateResult).where(StateResult.snapshot_id.in_(ids))
+        )
+    }
+    candidatos: dict[int, list[CandidateResult]] = {}
+    for cand in session.scalars(
+        select(CandidateResult)
+        .where(CandidateResult.snapshot_id.in_(ids))
+        .order_by(CandidateResult.votos.desc())
+    ):
+        candidatos.setdefault(cand.snapshot_id, []).append(cand)
+
+    resumos = []
+    for s in sorted(snapshots, key=lambda x: x.codigo_abrangencia):
+        linha = totais.get(s.id)
+        if linha is None:
+            continue
+        lista = candidatos.get(s.id, [])
+        lider = lista[0] if lista else None
+        segundo = lista[1] if len(lista) > 1 else None
+        resumos.append(
+            schemas.ResumoUf(
+                uf=linha.uf,
+                final=s.final,
+                totalizado_em=s.totalizado_em,
+                percentual_totalizado=Decimal(linha.pct_secoes_totalizadas),
+                votos_validos=linha.votos_validos,
+                lider_numero=lider.numero if lider else None,
+                lider_nome=lider.nome if lider else None,
+                lider_partido=lider.partido if lider else None,
+                lider_votos=lider.votos if lider else None,
+                lider_percentual=Decimal(lider.percentual) if lider else None,
+                diferenca_para_segundo=(
+                    lider.votos - segundo.votos if lider and segundo else None
+                ),
+            )
+        )
+    return resumos
+
+
+def status_coleta(session: Session) -> schemas.StatusColeta:
+    """Saude da coleta, para a tela distinguir TSE parado de coletor caido."""
+    uma_hora_atras = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    desfechos = {
+        outcome: quantidade
+        for outcome, quantidade in session.execute(
+            select(PollLog.outcome, func.count())
+            .where(PollLog.polled_at >= uma_hora_atras)
+            .group_by(PollLog.outcome)
+        )
+    }
+
+    return schemas.StatusColeta(
+        ultima_coleta=session.scalar(select(func.max(PollLog.polled_at))),
+        ultimo_dado_oficial=session.scalar(select(func.max(Snapshot.totalizado_em))),
+        coletas_ultima_hora=sum(desfechos.values()),
+        desfechos_ultima_hora=desfechos,
+        snapshots_total=session.scalar(select(func.count(Snapshot.id))) or 0,
+        intervalo_coleta_s=get_settings().tse_poll_interval_s,
+    )

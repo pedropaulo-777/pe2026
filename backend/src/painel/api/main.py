@@ -1,0 +1,202 @@
+"""API de leitura do painel.
+
+Os caminhos sao separados por natureza do dado, nao por conveniencia:
+
+* `/oficial/*`  -- apenas numeros do TSE, mais calculos nossos isolados sob a
+  chave `derivado` de cada resposta.
+* `/analise/*`  -- interpretacao estatistica. Ainda nao implementado.
+* `/projecao/*` -- simulacoes. Ainda nao implementado.
+
+Um cliente que consome apenas `/oficial/*` nunca recebe interpretacao
+misturada com resultado.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from painel.api import queries, schemas
+from painel.config import get_settings
+from painel.db.session import get_sessionmaker
+
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="Painel Eleitoral - API de leitura",
+    description=(
+        "Dados oficiais do TSE. Calculos derivados aparecem sempre isolados "
+        "sob a chave `derivado`. Projecoes nao fazem parte desta API."
+    ),
+    version="0.1.0",
+)
+
+# O frontend roda em outra porta durante o desenvolvimento.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+
+def get_session() -> Session:
+    factory = get_sessionmaker()
+    session = factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+def _contexto() -> tuple[int, int]:
+    """Eleicao e cargo correntes, vindos da configuracao do ambiente."""
+    settings = get_settings()
+    if settings.tse_eleicao is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "TSE_ELEICAO nao definido para a API. O collector descobre o "
+                "codigo sozinho, mas a API precisa saber qual pleito servir."
+            ),
+        )
+    return settings.tse_eleicao, settings.tse_cargo
+
+
+@app.get("/saude", tags=["infra"])
+async def saude(session: Session = Depends(get_session)) -> dict:
+    session.execute(__import__("sqlalchemy").text("select 1"))
+    return {"status": "ok"}
+
+
+@app.get("/oficial/status", response_model=schemas.StatusColeta, tags=["oficial"])
+async def status(session: Session = Depends(get_session)) -> schemas.StatusColeta:
+    """Saude da coleta: distingue 'TSE sem novidade' de 'coletor parado'."""
+    return queries.status_coleta(session)
+
+
+@app.get(
+    "/oficial/nacional",
+    response_model=schemas.ResultadoAbrangencia,
+    tags=["oficial"],
+)
+async def nacional(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+) -> schemas.ResultadoAbrangencia:
+    padrao_eleicao, padrao_cargo = _contexto()
+    resultado = queries.resultado_abrangencia(
+        session, eleicao or padrao_eleicao, cargo or padrao_cargo, "br"
+    )
+    if resultado is None:
+        raise HTTPException(status_code=404, detail="sem dados para este pleito")
+    return resultado
+
+
+@app.get(
+    "/oficial/uf/{uf}",
+    response_model=schemas.ResultadoAbrangencia,
+    tags=["oficial"],
+)
+async def uf(
+    uf: str,
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+) -> schemas.ResultadoAbrangencia:
+    padrao_eleicao, padrao_cargo = _contexto()
+    resultado = queries.resultado_abrangencia(
+        session, eleicao or padrao_eleicao, cargo or padrao_cargo, uf.lower()
+    )
+    if resultado is None:
+        raise HTTPException(status_code=404, detail=f"sem dados para a UF {uf}")
+    return resultado
+
+
+@app.get(
+    "/oficial/ufs",
+    response_model=list[schemas.ResumoUf],
+    tags=["oficial"],
+)
+async def ufs(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+) -> list[schemas.ResumoUf]:
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.resumo_ufs(session, eleicao or padrao_eleicao, cargo or padrao_cargo)
+
+
+@app.get(
+    "/oficial/timeline",
+    response_model=list[schemas.PontoTimeline],
+    tags=["oficial"],
+)
+async def linha_do_tempo(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+    abrangencia: str = Query(default="br"),
+    limite: int = Query(default=500, le=5000),
+) -> list[schemas.PontoTimeline]:
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.timeline(
+        session,
+        eleicao or padrao_eleicao,
+        cargo or padrao_cargo,
+        abrangencia.lower(),
+        limite,
+    )
+
+
+@app.get("/oficial/stream", tags=["oficial"])
+async def stream(
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+    intervalo: float = Query(default=3.0, ge=1.0, le=60.0),
+) -> StreamingResponse:
+    """SSE: empurra o resultado nacional quando o snapshot muda.
+
+    Reconsulta o banco em intervalo curto e so emite quando o `snapshot_id`
+    difere do ultimo enviado, para nao inundar o cliente.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    alvo_eleicao = eleicao or padrao_eleicao
+    alvo_cargo = cargo or padrao_cargo
+    factory = get_sessionmaker()
+
+    async def eventos():
+        ultimo_id: int | None = None
+        while True:
+            session = factory()
+            try:
+                resultado = queries.resultado_abrangencia(
+                    session, alvo_eleicao, alvo_cargo, "br"
+                )
+            finally:
+                session.close()
+
+            if resultado is not None and resultado.snapshot_id != ultimo_id:
+                ultimo_id = resultado.snapshot_id
+                corpo = resultado.model_dump_json()
+                yield f"event: nacional\ndata: {corpo}\n\n"
+            else:
+                yield ": keep-alive\n\n"
+
+            await asyncio.sleep(intervalo)
+
+    return StreamingResponse(
+        eventos(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

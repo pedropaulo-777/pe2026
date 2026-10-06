@@ -144,3 +144,37 @@ class TestHorarios:
         original = parse_ea20(final).totalizado_em
         gerado = parse_ea20(progredir(final, Decimal("0.5"))).totalizado_em
         assert gerado == original
+
+
+class TestViesRegional:
+    """O vies e o que faz os percentuais se moverem ao longo do ensaio.
+
+    Sem ele a progressao escala todo mundo igual, os percentuais ficam
+    congelados e o ensaio nao exercita grafico de evolucao, mudanca de
+    lideranca nem a camada estatistica.
+    """
+
+    @pytest.mark.parametrize("fracao", FRACOES)
+    @pytest.mark.parametrize("vies", [Decimal("-0.10"), Decimal("0.07")])
+    def test_vies_preserva_consistencia(self, final, fracao, vies):
+        ea20 = parse_ea20(progredir(final, fracao, vies=vies))
+        assert ea20.validar_consistencia() == []
+        assert ea20.soma_votos_candidatos == ea20.votos_validos
+
+    def test_vies_move_o_percentual(self, final):
+        percentuais = [
+            parse_ea20(progredir(final, f, vies=Decimal("0.08"))).candidatos[0].percentual
+            for f in [Decimal("0.1"), Decimal("0.4"), Decimal("0.8")]
+        ]
+        assert len(set(percentuais)) > 1, "o percentual deveria variar ao longo da apuracao"
+
+    def test_vies_decai_ate_zero_no_final(self, final):
+        """Em 100% o resultado tem de convergir para o oficial."""
+        com_vies = parse_ea20(progredir(final, Decimal(1), vies=Decimal("0.10")))
+        oficial = parse_ea20(final)
+        assert com_vies.candidatos[0].votos == oficial.candidatos[0].votos
+
+    def test_sem_vies_e_igual_ao_comportamento_anterior(self, final):
+        a = parse_ea20(progredir(final, Decimal("0.5")))
+        b = parse_ea20(progredir(final, Decimal("0.5"), vies=Decimal(0)))
+        assert [c.votos for c in a.candidatos] == [c.votos for c in b.candidatos]

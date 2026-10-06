@@ -1,0 +1,39 @@
+[Unit]
+Description=Painel Eleitoral - API de leitura
+Documentation=file:///home/pp/pe2026/backend/README.md
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pp
+Group=pp
+WorkingDirectory=/home/pp/pe2026/backend
+EnvironmentFile=/home/pp/pe2026/backend/.env
+# O collector descobre o codigo da eleicao sozinho; a API precisa saber qual
+# pleito servir. Trocar junto com TSE_TURNO na virada de 25/10.
+Environment=TSE_ELEICAO=6257
+ExecStart=/home/pp/pe2026/backend/.venv/bin/uvicorn painel.api.main:app \
+          --host 127.0.0.1 --port 8000 --proxy-headers --log-level warning
+
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=painel-api
+
+[Install]
+WantedBy=multi-user.target
