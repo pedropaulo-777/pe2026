@@ -11,7 +11,7 @@ arquivo `ele-c.json`. Ver `docs/tse/NOTAS.md`. Nenhuma URL e inventada.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 #: UFs validas como abrangencia. `br` = pais, `zz` = exterior.
 _ABRANGENCIAS = frozenset(
@@ -28,6 +28,15 @@ class TseProfile:
     ambiente: str
     #: Valor esperado do campo `f` no payload. `None` quando nao verificado.
     expected_ambiente_flag: str | None
+
+    def com_base_url(self, base_url: str) -> TseProfile:
+        """Mesmo perfil apontando para outro host.
+
+        Usado pelo ensaio, que sobe um servidor local. O flag de ambiente
+        esperado nao muda, entao apontar o perfil oficial para um host local
+        continua sendo recusado na conferencia do payload.
+        """
+        return replace(self, base_url=base_url.rstrip("/"))
 
 
 #: Confirmado em 06/10/2026 na pagina de informacoes tecnicas do TSE.
@@ -48,7 +57,17 @@ SIMULADO = TseProfile(
     expected_ambiente_flag=None,
 )
 
-PROFILES: dict[str, TseProfile] = {p.name: p for p in (OFICIAL, SIMULADO)}
+#: Ensaio de carga contra servidor local, com dado sintetico. O flag `e` difere
+#: do `o` do ambiente oficial, e o collector recusa payload cujo flag nao
+#: corresponda ao perfil -- entao um ensaio nao contamina a coleta oficial.
+ENSAIO = TseProfile(
+    name="ensaio",
+    base_url="http://127.0.0.1:8099",
+    ambiente="ensaio2026",
+    expected_ambiente_flag="e",
+)
+
+PROFILES: dict[str, TseProfile] = {p.name: p for p in (OFICIAL, SIMULADO, ENSAIO)}
 
 
 def get_profile(name: str) -> TseProfile:

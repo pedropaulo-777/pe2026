@@ -185,7 +185,11 @@ async def executar(
 ) -> None:
     """Roda o collector. `ciclos=None` roda indefinidamente."""
     settings = settings or get_settings()
-    source = TseSource(profile=get_profile(settings.tse_profile), ciclo=settings.tse_ciclo)
+    perfil = get_profile(settings.tse_profile)
+    if settings.tse_base_url:
+        perfil = perfil.com_base_url(settings.tse_base_url)
+        logger.warning("host sobrescrito para %s", perfil.base_url)
+    source = TseSource(profile=perfil, ciclo=settings.tse_ciclo)
 
     limits = httpx.Limits(max_connections=10, max_keepalive_connections=10)
     async with httpx.AsyncClient(timeout=20.0, limits=limits, http2=False) as client:
