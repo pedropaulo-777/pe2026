@@ -1,0 +1,225 @@
+# Runbook — Apuração do 2º turno, 25/10/2026
+
+Documento operacional. Feito para ser seguido sob pressão, não para ser lido
+pela primeira vez no domingo.
+
+Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
+
+---
+
+## Regras invioláveis
+
+1. **Nenhum deploy durante a apuração.** O que estiver rodando quando as urnas
+   fecharem é o que roda até o fim. Bug encontrado no meio vira anotação, não
+   correção ao vivo.
+2. **Nunca apagar snapshot, bruto ou linha de `poll_log`.** Nem para "limpar
+   teste". O dado da noite não se repete.
+3. **Diante de bloqueio de IP, não reiniciar o serviço.** Ver §6.1 — a ação
+   instintiva é a errada.
+4. **Não apontar o collector para o 2º turno com dias de antecedência.** Os
+   arquivos respondem 404 até existirem e 404 repetido bloqueia o IP.
+
+---
+
+## 1. Até D-7 (até 18/10)
+
+- [ ] **IP fixo da VM.** Hoje é `172.25.97.56` via Default Switch (NAT), que
+      muda a cada reboot do host Windows. Resolver com switch externo na LAN ou
+      reserva de DHCP. Enquanto for dinâmico, todo acesso quebra após reboot.
+- [ ] **Espaço em disco.** Hoje: 12 GB livres de 19 GB. A estimativa para a
+      noite é abaixo de 1 GB de bruto, mas o LVM tem espaço não alocado:
+      `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`
+- [ ] **Backup fora da VM.** Dump periódico do PostgreSQL e cópia de
+      `~/pe2026/var/raw` para outra máquina. A VM é ponto único de falha.
+- [ ] **Pré-registro da metodologia estatística** commitado e datado, se a
+      análise for exibida. Parâmetro ajustado depois da apuração não tem
+      credibilidade nenhuma.
+
+## 2. Ensaio geral — até D-3 (até 22/10)
+
+Reproduzir o 1º turno inteiro pelo pipeline, em velocidade acelerada, por
+várias horas seguidas. É o único jeito de descobrir vazamento de memória,
+conexão de banco que apodrece ou travamento antes que custe caro.
+
+Observar durante o ensaio:
+
+```bash
+systemctl show painel-collector -p MemoryCurrent   # cresce sem parar?
+journalctl -u painel-collector --since "1 hour ago" | grep -iE "error|warn"
+```
+
+Referência do estado saudável em repouso: ~58 MB de memória, ciclo de 30 alvos
+em ~7 segundos.
+
+## 3. Véspera — 24/10
+
+- [ ] `cd ~/pe2026/backend && ./.venv/bin/alembic current` → deve ser `head`
+- [ ] `./.venv/bin/alembic check` → `No new upgrade operations detected`
+- [ ] `./.venv/bin/python -m pytest` → tudo verde
+- [ ] `systemctl is-enabled painel-collector` → `enabled`
+- [ ] **Reiniciar a VM** e confirmar que o serviço sobe sozinho. Se o IP ainda
+      for dinâmico, anotar o novo.
+- [ ] `sudo ufw status` → ativo, 22 e 80 liberadas
+- [ ] Confirmar no site do TSE o horário de início da divulgação e se há 2º
+      turno de governador nas UFs de interesse. **Não assumir.**
+- [ ] **Congelar o código.** Último commit a partir daqui.
+
+## 4. Dia 25 — a virada
+
+Fazer **perto do horário de fechamento das urnas**, não antes.
+
+### 4.1 Trocar turno e intervalo
+
+```bash
+sed -i 's/^TSE_TURNO=.*/TSE_TURNO=2/' ~/pe2026/backend/.env
+sed -i 's/^TSE_POLL_INTERVAL_S=.*/TSE_POLL_INTERVAL_S=30/' ~/pe2026/backend/.env
+grep -E '^TSE_(TURNO|POLL)' ~/pe2026/backend/.env
+```
+
+### 4.2 Reiniciar e acompanhar
+
+```bash
+sudo systemctl restart painel-collector && journalctl -u painel-collector -f
+```
+
+### 4.3 O que tem de aparecer
+
+```
+eleicao descoberta: 6258 (ciclo=ele2026 cargo=1 turno=2)
+collector iniciado: perfil=oficial eleicao=6258 cargo=1 alvos=30 intervalo=30s
+```
+
+**Se aparecer um código diferente de 6258**, o TSE mudou a configuração. Parar,
+conferir `ele-c.json`, não forçar nada.
+
+Enquanto os arquivos não existirem: `ciclo concluido: {'not_yet': 30}`, depois
+`{'skipped': 30}`. **Isso é o esperado, não é falha.**
+
+Quando a divulgação começar: `{'changed': N}` e `snapshot NN criado`.
+
+---
+
+## 5. Durante a apuração
+
+A cada 15–20 minutos:
+
+```bash
+journalctl -u painel-collector --since "20 min ago" -o cat | grep -v "^20" | tail -5
+systemctl show painel-collector -p MemoryCurrent -p NRestarts
+```
+
+```bash
+psql "$(sed -n 's/^DATABASE_URL=//p' ~/pe2026/backend/.env | sed 's|postgresql+psycopg://|postgresql://|')" -c "
+ select max(totalizado_em) as ultimo_dado,
+        count(*) as snapshots,
+        count(*) filter (where inconsistencias is not null) as com_divergencia
+ from snapshots where eleicao = 6258;"
+```
+
+Sinais de alerta:
+
+| Sintoma | Significado |
+|---|---|
+| `ultimo_dado` parado há mais de 15 min | TSE parou de publicar, **ou** o collector travou. Conferir o journal antes de concluir qualquer coisa |
+| `NRestarts` subindo | o processo está morrendo; ver o erro no journal |
+| `MemoryCurrent` crescendo sem estabilizar | vazamento; anotar, não mexer |
+| `com_divergencia` > 0 | ver §6.4 |
+| `{'blocked': N}` no log | ver §6.1 |
+
+---
+
+## 6. Incidentes
+
+### 6.1 IP bloqueado pelo TSE
+
+Sintoma: `ciclo concluido: {'blocked': N}`.
+
+**Não reiniciar o serviço. Não mexer em nada.**
+
+O TSE bloqueia por 10 minutos e **nova tentativa durante o bloqueio reinicia a
+contagem**. O fetcher já detectou e está esperando 11 minutos sem emitir
+requisição alguma. Reiniciar o processo apagaria essa espera da memória e
+provocaria exatamente a tentativa que estende o bloqueio.
+
+Ação: esperar. O serviço volta sozinho.
+
+### 6.2 Collector parado e não reinicia
+
+```bash
+systemctl status painel-collector --no-pager
+journalctl -u painel-collector -n 50 --no-pager
+```
+
+Se for erro de banco, ver §6.3. Se for outra coisa, e o serviço estiver
+parado de fato:
+
+```bash
+sudo systemctl start painel-collector
+```
+
+Lembrar: cada reinício refaz as requisições que estavam em backoff.
+
+### 6.3 PostgreSQL fora
+
+```bash
+systemctl status postgresql --no-pager
+sudo systemctl restart postgresql
+```
+
+O collector continua tentando e volta sozinho quando o banco voltar. Os
+payloads brutos **continuam sendo gravados em disco** mesmo com o banco fora —
+`~/pe2026/var/raw` — então nada se perde; só a materialização atrasa.
+
+### 6.4 Snapshot com divergência
+
+Olhar o que foi registrado:
+
+```bash
+psql "$URL" -c "select id, codigo_abrangencia, totalizado_em, inconsistencias
+                from snapshots where inconsistencias is not null order by id desc limit 10;"
+```
+
+Divergência **não** é irregularidade. Retrocesso de totalização é legítimo:
+retificação, recontagem, urna com defeito. O sistema registra o fato; a
+interpretação é da camada de análise, e não ao vivo.
+
+**Não publicar nada a respeito durante a apuração.**
+
+### 6.5 Disco cheio
+
+```bash
+df -h / && du -sh ~/pe2026/var/raw
+```
+
+Nunca apagar bruto. Se faltar espaço, estender o LVM (§1) ou mover a pasta para
+outro volume com link simbólico — **depois** de copiar, nunca movendo às cegas.
+
+---
+
+## 7. Depois da apuração
+
+- **Não desligar o collector cedo.** A totalização final e eventuais
+  retificações levam tempo; `and=f` por abrangência é o sinal de fechamento.
+- Backup completo: dump do banco e cópia de `var/raw` para fora da VM.
+- Conferência de integridade:
+
+```sql
+select (select sum(votos_validos) from state_results sr
+          join snapshots s on s.id = sr.snapshot_id where s.eleicao = 6258)
+     - (select votos_validos from national_results nr
+          join snapshots s on s.id = nr.snapshot_id where s.eleicao = 6258
+          order by s.totalizado_em desc limit 1) as ufs_menos_nacional;
+```
+
+- Só então: análise estatística, replay, mapa, projeções.
+
+---
+
+## Contatos e referências
+
+- Contrato de dados: `docs/tse/NOTAS.md`
+- Operação do backend: `backend/README.md`
+- Suporte técnico do TSE: formulário em https://30308800.tse.jus.br/
+  (assunto "Resultados - Divulgação")
+- Informações técnicas:
+  https://www.tse.jus.br/eleicoes/informacoes-tecnicas-sobre-a-divulgacao-de-resultados
