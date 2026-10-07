@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
 import type { ResumoUf } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
-import { corCandidato } from "@/lib/tema";
+import { corCandidato, nomeExibicao } from "@/lib/tema";
 import type { Geo } from "../mapa-tipos";
 import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
 
@@ -204,7 +204,7 @@ export function MapaNOC({
             className="mt-1 truncate font-semibold"
             style={{ color: corCandidato(resumo.lider_numero).forte }}
           >
-            {resumo.lider_nome}
+            {nomeExibicao(resumo.lider_numero ?? "", resumo.lider_nome ?? "")}
           </p>
           <p className="font-mono text-[var(--texto)]">
             {inteiro(resumo.lider_votos)} · {percentual(resumo.lider_percentual)}

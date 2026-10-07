@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AMBIENTES, type Ambiente } from "@/lib/api";
 import type { Geo } from "@/components/mapa-tipos";
 import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
-import { corCandidato } from "@/lib/tema";
+import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { useNacional } from "@/hooks/useNacional";
 import { BandeiraBrasil } from "@/components/noc/BandeiraBrasil";
 import { MapaNOC } from "@/components/noc/MapaNOC";
@@ -239,7 +239,8 @@ export default function Painel() {
                   {percentual(detalhe.percentual_totalizado)} apurado
                 </span>
                 <p style={{ color: corCandidato(detalhe.lider_numero).forte }}>
-                  {detalhe.lider_nome} · {inteiro(detalhe.lider_votos)}
+                  {nomeExibicao(detalhe.lider_numero ?? "", detalhe.lider_nome ?? "")} ·{" "}
+                  {inteiro(detalhe.lider_votos)}
                 </p>
               </div>
             )}

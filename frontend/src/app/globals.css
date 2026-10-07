@@ -37,7 +37,7 @@ body {
   position: relative;
   /* Levemente translucido: deixa a camada de comunicacoes aparecer por tras
      sem comprometer a leitura dos numeros. */
-  background: rgba(6, 10, 8, 0.88);
+  background: rgba(6, 10, 8, 0.80);
   border: 1px solid var(--borda);
   backdrop-filter: blur(1px);
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import * as d3 from "d3";
 import type { ResumoUf } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
-import { corCandidato } from "@/lib/tema";
+import { corCandidato, nomeExibicao } from "@/lib/tema";
 import type { Geo } from "../mapa-tipos";
 import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
 
@@ -96,6 +96,53 @@ function construirFormas(geo: Geo): Forma[] {
   return formas;
 }
 
+/** Posição de repouso da câmera. O mapa sempre volta para cá. */
+const CAMERA_REPOUSO = new THREE.Vector3(0, -10.5, 7.2);
+const ALVO_REPOUSO = new THREE.Vector3(0, 0, 0);
+
+/**
+ * Controles que devolvem a câmera ao enquadramento central.
+ *
+ * O usuário pode girar e aproximar à vontade; ao soltar, a câmera volta
+ * suavemente à posição de repouso. Num painel de monitoramento isso importa:
+ * ninguém deve encontrar o mapa numa orientação arbitrária deixada pela última
+ * pessoa que mexeu nele.
+ */
+function RetornoAoCentro() {
+  const controles = useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
+  const arrastando = useRef(false);
+  const camera = useThree((e) => e.camera);
+
+  useFrame((_, delta) => {
+    const c = controles.current;
+    if (!c || arrastando.current) return;
+
+    const k = 1 - Math.pow(0.0015, delta);
+    camera.position.lerp(CAMERA_REPOUSO, k);
+    c.target.lerp(ALVO_REPOUSO, k);
+    c.update();
+  });
+
+  return (
+    <OrbitControls
+      ref={controles}
+      enablePan={false}
+      minDistance={8}
+      maxDistance={22}
+      minPolarAngle={0.1}
+      maxPolarAngle={Math.PI / 2.05}
+      enableDamping
+      dampingFactor={0.1}
+      onStart={() => {
+        arrastando.current = true;
+      }}
+      onEnd={() => {
+        arrastando.current = false;
+      }}
+    />
+  );
+}
+
 function Cena({
   formas,
   ufs,
@@ -166,7 +213,7 @@ function Cena({
               className="truncate font-semibold"
               style={{ color: corCandidato(resumo.lider_numero).forte }}
             >
-              {resumo.lider_nome}
+              {nomeExibicao(resumo.lider_numero ?? "", resumo.lider_nome ?? "")}
             </p>
             <p className="font-mono text-[var(--texto)]">
               {inteiro(resumo.lider_votos)} · {percentual(resumo.lider_percentual)}
@@ -175,17 +222,7 @@ function Cena({
         </Html>
       )}
 
-      <OrbitControls
-        enablePan={false}
-        minDistance={9}
-        maxDistance={24}
-        minPolarAngle={0.1}
-        maxPolarAngle={Math.PI / 2.05}
-        enableDamping
-        dampingFactor={0.08}
-        autoRotate
-        autoRotateSpeed={0.35}
-      />
+      <RetornoAoCentro />
     </>
   );
 }
