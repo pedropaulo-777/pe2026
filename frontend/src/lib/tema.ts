@@ -45,3 +45,19 @@ export const PARTIDO_POR_NUMERO: Record<string, string> = {
   "13": "PT",
   "22": "PL",
 };
+
+/**
+ * Nome de exibição curto, fixado por número.
+ *
+ * O painel mostra o nome curto; o nome completo registrado pelo TSE continua
+ * intacto no banco e na API. Isto é apresentação, não transformação de dado —
+ * nenhum valor oficial é alterado para caber na tela.
+ */
+export const NOME_CURTO: Record<string, string> = {
+  "13": "LULA",
+  "22": "FLÁVIO BOLSONARO",
+};
+
+export function nomeExibicao(numero: string, nomeOficial: string): string {
+  return NOME_CURTO[numero] ?? nomeOficial;
+}

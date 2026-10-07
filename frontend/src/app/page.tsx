@@ -12,6 +12,7 @@ import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
 import { PlacarCentral } from "@/components/noc/PlacarCentral";
 import { Telemetria } from "@/components/noc/Telemetria";
+import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { Evolucao } from "@/components/noc/Evolucao";
 
 const MapaNOC3D = dynamic(
@@ -57,7 +58,8 @@ export default function Painel() {
   const detalhe = selecionada ? ufs.get(selecionada) : null;
 
   return (
-    <main className="grade-noc flex h-screen w-screen flex-col gap-2 overflow-hidden p-2">
+    <main className="grade-noc relative flex h-screen w-screen flex-col gap-2 overflow-hidden p-2">
+      <Comunicacoes />
       {/* ── Barra superior ─────────────────────────────────────────── */}
       <header className="moldura flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-1 px-3 py-1.5">
         <div className="flex items-baseline gap-3">
@@ -129,7 +131,7 @@ export default function Painel() {
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
             varredura
-            altura={150}
+            altura={168}
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />
@@ -180,10 +182,15 @@ export default function Painel() {
         </div>
 
         {/* Mapa central */}
-        <div className="col-span-7 min-h-0">
+        {/* `flex` na célula faz a moldura esticar até a altura da linha. Sem
+            isso a seção fica com altura automática, o corpo `flex-1` colapsa
+            para zero e o canvas do 3D cai no tamanho padrão de 300x150 — o 2D
+            disfarçava o problema porque seu SVG tem altura intrínseca. */}
+        <div className="col-span-7 flex min-h-0">
           <Moldura
             titulo="MONITORAMENTO POR UNIDADE DA FEDERAÇÃO"
             origem="oficial"
+            className="min-w-0 flex-1"
             corpoClassName="relative"
             acoes={
               <div className="flex overflow-hidden border border-[var(--borda)]">

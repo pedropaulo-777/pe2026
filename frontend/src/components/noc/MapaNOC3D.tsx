@@ -15,8 +15,15 @@ const LARGURA = 10;
 const ALTURA_MAPA = 10;
 /** Espessura constante das placas. A altura não codifica dado nenhum. */
 const ESPESSURA = 0.22;
-/** Intensidade da curvatura. Quanto maior, mais abaulado o conjunto. */
-const CURVATURA = 0.055;
+/**
+ * Intensidade da curvatura.
+ *
+ * O deslocamento e proporcional ao quadrado da distancia ao centro, entao
+ * cresce rapido: num mapa de 10 unidades, 0.055 empurra as bordas quase 2,8
+ * unidades e o conjunto vira uma tigela. 0.012 da a leve insinuacao de globo
+ * que se quer aqui.
+ */
+const CURVATURA = 0.012;
 
 type Forma = {
   sigla: string;
@@ -203,7 +210,7 @@ export function MapaNOC3D({
   return (
     <div className="absolute inset-0">
       <Canvas
-        camera={{ position: [0, -12.5, 9], fov: 40, up: [0, 0, 1] }}
+        camera={{ position: [0, -10.5, 7.2], fov: 42, up: [0, 0, 1] }}
         dpr={[1, 2]}
       >
         <Cena

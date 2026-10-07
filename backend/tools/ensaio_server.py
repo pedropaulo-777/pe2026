@@ -99,9 +99,13 @@ def vies(uf: str) -> Decimal:
     Imita a ordem de chegada das regioes, causa benigna mais comum de variacao
     brusca durante a apuracao.
     """
-    if uf == "br":
-        return Decimal(_semente("brasil") % 7 - 3) / Decimal(100)
-    return Decimal(_semente(uf) % 21 - 10) / Decimal(100)
+    bruto = _semente("brasil" if uf == "br" else uf) % 17 - 8
+    # Nunca zero: vies nulo faria os percentuais sinteticos coincidirem com os
+    # oficiais, e o ensaio nao exercitaria grafico de evolucao nem troca de
+    # lideranca -- que e justamente o que ele precisa testar.
+    if bruto == 0:
+        bruto = 5
+    return Decimal(bruto) / Decimal(100)
 
 
 def _responder(corpo: dict, request: Request) -> Response:
