@@ -1,0 +1,74 @@
+{
+  "13": {
+    "sq_candidato": "280002542548",
+    "nome": "LUIZ INÁCIO LULA DA SILVA",
+    "partido": "PT",
+    "foto": "/fotos/280002542548.jpeg"
+  },
+  "14": {
+    "sq_candidato": "280002540694",
+    "nome": "RENAN ANTONIO FERREIRA DOS SANTOS",
+    "partido": "MISSÃO",
+    "foto": "/fotos/280002540694.jpeg"
+  },
+  "16": {
+    "sq_candidato": "280002541457",
+    "nome": "HERTZ DA CONCEICAO DIAS",
+    "partido": "PSTU",
+    "foto": "/fotos/280002541457.jpeg"
+  },
+  "21": {
+    "sq_candidato": "280002551975",
+    "nome": "EDMILSON SILVA COSTA",
+    "partido": "PCB",
+    "foto": "/fotos/280002551975.jpeg"
+  },
+  "22": {
+    "sq_candidato": "280002551544",
+    "nome": "FLAVIO NANTES BOLSONARO",
+    "partido": "PL",
+    "foto": "/fotos/280002551544.jpeg"
+  },
+  "27": {
+    "sq_candidato": "280002552484",
+    "nome": "CLARIANA ZACARKIM BARAO",
+    "partido": "DC",
+    "foto": "/fotos/280002552484.jpeg"
+  },
+  "29": {
+    "sq_candidato": "280002552487",
+    "nome": "RUI COSTA PIMENTA",
+    "partido": "PCO",
+    "foto": "/fotos/280002552487.jpeg"
+  },
+  "30": {
+    "sq_candidato": "280002539826",
+    "nome": "ROMEU ZEMA NETO",
+    "partido": "NOVO",
+    "foto": "/fotos/280002539826.jpeg"
+  },
+  "35": {
+    "sq_candidato": "280002548139",
+    "nome": "WILSON GRASSI JUNIOR",
+    "partido": "DEMOCRATA",
+    "foto": "/fotos/280002548139.jpeg"
+  },
+  "55": {
+    "sq_candidato": "280002551932",
+    "nome": "RONALDO RAMOS CAIADO",
+    "partido": "PSD",
+    "foto": "/fotos/280002551932.jpeg"
+  },
+  "70": {
+    "sq_candidato": "280002551547",
+    "nome": "AUGUSTO JORGE CURY",
+    "partido": "AVANTE",
+    "foto": "/fotos/280002551547.jpeg"
+  },
+  "80": {
+    "sq_candidato": "280002538811",
+    "nome": "SAMARA MARTINS DA SILVA FEITOSA",
+    "partido": "UP",
+    "foto": "/fotos/280002538811.jpeg"
+  }
+}

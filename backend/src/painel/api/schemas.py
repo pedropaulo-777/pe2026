@@ -29,6 +29,8 @@ class _Base(BaseModel):
 class Candidato(_Base):
     numero: str
     nome: str
+    #: Chave da foto oficial publicada pelo TSE.
+    sq_candidato: str | None
     partido: str | None
     votos: int
     percentual: Decimal

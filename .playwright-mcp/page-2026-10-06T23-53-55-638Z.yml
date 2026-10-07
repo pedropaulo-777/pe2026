@@ -1,0 +1,121 @@
+- generic [active] [ref=f1e1]:
+  - main [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - generic [ref=f1e4]:
+        - heading "PAINEL ELEITORAL" [level=1] [ref=f1e5]
+        - generic [ref=f1e6]: TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+      - generic [ref=f1e7]:
+        - generic [ref=f1e8]: RECONECTANDO
+        - generic [ref=f1e10]: COLETA SEM REGISTRO
+        - generic [ref=f1e12]: TSE —
+        - generic [ref=f1e13]: SNAPSHOTS —
+        - generic [ref=f1e14]:
+          - button "1º TURNO" [pressed] [ref=f1e15]
+          - button "2º TURNO" [ref=f1e16]
+          - button "SIMULADO" [ref=f1e17]
+    - generic [ref=f1e18]:
+      - generic [ref=f1e20]:
+        - generic [ref=f1e21]:
+          - heading "APURAÇÃO · PRESIDENTE DA REPÚBLICA" [level=2] [ref=f1e22]
+          - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e25]: DADO OFICIAL
+        - paragraph [ref=f1e28]: CARREGANDO…
+      - generic [ref=f1e29]:
+        - generic [ref=f1e30]:
+          - generic [ref=f1e31]:
+            - heading "TOTALIZAÇÃO" [level=2] [ref=f1e32]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e35]: DADO OFICIAL
+          - paragraph [ref=f1e38]: SEM DADO…
+        - generic [ref=f1e39]:
+          - generic [ref=f1e40]:
+            - heading "EVOLUÇÃO PERCENTUAL" [level=2] [ref=f1e41]
+            - generic "Derivado por aritmética a partir dos números oficiais." [ref=f1e44]: CÁLCULO
+          - generic [ref=f1e47]:
+            - paragraph [ref=f1e48]: SEM SÉRIE TEMPORAL
+            - paragraph [ref=f1e49]: nenhum snapshot com horário informado
+        - generic [ref=f1e50]:
+          - generic [ref=f1e51]:
+            - heading "FLUXO DE COLETA" [level=2] [ref=f1e52]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e55]: DADO OFICIAL
+          - generic [ref=f1e57]:
+            - generic [ref=f1e58]: sem coleta na última hora
+            - paragraph [ref=f1e61]: aguardando movimento na apuração…
+      - generic [ref=f1e63]:
+        - generic [ref=f1e64]:
+          - heading "MONITORAMENTO POR UNIDADE DA FEDERAÇÃO" [level=2] [ref=f1e65]
+          - generic [ref=f1e67]:
+            - generic [ref=f1e68]:
+              - button "2D" [pressed] [ref=f1e69]
+              - button "3D" [ref=f1e70]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e71]: DADO OFICIAL
+        - img "Mapa de monitoramento da apuração por estado" [ref=f1e74]:
+          - generic [ref=f1e75] [cursor=pointer]
+          - generic [ref=f1e76] [cursor=pointer]
+          - generic [ref=f1e77] [cursor=pointer]
+          - generic [ref=f1e78] [cursor=pointer]
+          - generic [ref=f1e79] [cursor=pointer]
+          - generic [ref=f1e80] [cursor=pointer]
+          - generic [ref=f1e81] [cursor=pointer]
+          - generic [ref=f1e82] [cursor=pointer]
+          - generic [ref=f1e83] [cursor=pointer]
+          - generic [ref=f1e84] [cursor=pointer]
+          - generic [ref=f1e85] [cursor=pointer]
+          - generic [ref=f1e86] [cursor=pointer]
+          - generic [ref=f1e87] [cursor=pointer]
+          - generic [ref=f1e88] [cursor=pointer]
+          - generic [ref=f1e89] [cursor=pointer]
+          - generic [ref=f1e90] [cursor=pointer]
+          - generic [ref=f1e91] [cursor=pointer]
+          - generic [ref=f1e92] [cursor=pointer]
+          - generic [ref=f1e93] [cursor=pointer]
+          - generic [ref=f1e94] [cursor=pointer]
+          - generic [ref=f1e95] [cursor=pointer]
+          - generic [ref=f1e96] [cursor=pointer]
+          - generic [ref=f1e97] [cursor=pointer]
+          - generic [ref=f1e98] [cursor=pointer]
+          - generic [ref=f1e99] [cursor=pointer]
+          - generic [ref=f1e100] [cursor=pointer]
+          - generic [ref=f1e101] [cursor=pointer]
+          - generic: RO
+          - generic: AC
+          - generic: AM
+          - generic: RR
+          - generic: PA
+          - generic: AP
+          - generic: TO
+          - generic: MA
+          - generic: PI
+          - generic: CE
+          - generic: RN
+          - generic: PB
+          - generic: PE
+          - generic: AL
+          - generic: SE
+          - generic: BA
+          - generic: MG
+          - generic: ES
+          - generic: RJ
+          - generic: SP
+          - generic: PR
+          - generic: SC
+          - generic: RS
+          - generic: MS
+          - generic: MT
+          - generic: GO
+          - generic: DF
+      - generic [ref=f1e102]:
+        - generic [ref=f1e103]:
+          - generic [ref=f1e104]:
+            - heading "ÍNDICE VISUAL" [level=2] [ref=f1e105]
+            - generic "Interpretação sobre os dados observados, segundo metodologia documentada. Não é resultado oficial." [ref=f1e108]: ANÁLISE ESTATÍSTICA
+          - generic [ref=f1e110]:
+            - img "Bandeira do Brasil com saturação proporcional à liderança" [ref=f1e111]
+            - generic [ref=f1e127]:
+              - paragraph [ref=f1e128]: ÍNDICE VISUAL DE LIDERANÇA
+              - paragraph [ref=f1e129]: ——
+              - paragraph [ref=f1e130]: Representação interpretativa. Não é resultado oficial.
+        - generic [ref=f1e131]:
+          - generic [ref=f1e132]:
+            - heading "ESTADOS" [level=2] [ref=f1e133]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e136]: DADO OFICIAL
+          - paragraph [ref=f1e139]: SEM ESTADOS…
+  - alert [ref=f1e140]

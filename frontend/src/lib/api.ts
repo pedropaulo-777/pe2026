@@ -10,12 +10,10 @@
  * usa-se a string original.
  */
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-
 export type Candidato = {
   numero: string;
   nome: string;
+  sq_candidato: string | null;
   partido: string | null;
   votos: number;
   percentual: string;
@@ -101,19 +99,65 @@ export type StatusColeta = {
   intervalo_coleta_s: number;
 };
 
-async function buscar<T>(caminho: string): Promise<T> {
-  const resposta = await fetch(`${API_URL}${caminho}`, { cache: "no-store" });
-  if (!resposta.ok) {
-    throw new Error(`${resposta.status} em ${caminho}`);
-  }
+/**
+ * Ambientes que o painel pode observar.
+ *
+ * O oficial e o simulado são APIs distintas, apontando para schemas distintos
+ * do banco. Dado sintético nunca compartilha armazenamento com dado do TSE, e
+ * o painel sinaliza na tela quando está mostrando ensaio.
+ */
+export type Ambiente = {
+  id: string;
+  rotulo: string;
+  base: string;
+  eleicao?: number;
+  sintetico: boolean;
+  nota?: string;
+};
+
+export const AMBIENTES: Ambiente[] = [
+  { id: "t1", rotulo: "1º TURNO", base: "/api", eleicao: 6257, sintetico: false },
+  {
+    id: "t2",
+    rotulo: "2º TURNO",
+    base: "/api",
+    eleicao: 6258,
+    sintetico: false,
+    nota: "arquivos ainda não publicados pelo TSE",
+  },
+  {
+    id: "sim",
+    rotulo: "SIMULADO",
+    base: "/api-sim",
+    sintetico: true,
+    nota: "dado sintético de ensaio, não é resultado oficial",
+  },
+];
+
+function montar(amb: Ambiente, caminho: string, extra?: string): string {
+  const q = new URLSearchParams();
+  if (amb.eleicao) q.set("eleicao", String(amb.eleicao));
+  if (extra) for (const [k, v] of new URLSearchParams(extra)) q.set(k, v);
+  const qs = q.toString();
+  return `${amb.base}${caminho}${qs ? `?${qs}` : ""}`;
+}
+
+async function buscar<T>(endereco: string): Promise<T> {
+  const resposta = await fetch(endereco, { cache: "no-store" });
+  if (!resposta.ok) throw new Error(String(resposta.status));
   return resposta.json() as Promise<T>;
 }
 
-export const api = {
-  nacional: () => buscar<ResultadoAbrangencia>("/oficial/nacional"),
-  ufs: () => buscar<ResumoUf[]>("/oficial/ufs"),
-  uf: (uf: string) => buscar<ResultadoAbrangencia>(`/oficial/uf/${uf}`),
-  timeline: (limite = 500) =>
-    buscar<PontoTimeline[]>(`/oficial/timeline?limite=${limite}`),
-  status: () => buscar<StatusColeta>("/oficial/status"),
-};
+export function criarApi(amb: Ambiente) {
+  return {
+    ambiente: amb,
+    streamUrl: () => montar(amb, "/oficial/stream"),
+    nacional: () => buscar<ResultadoAbrangencia>(montar(amb, "/oficial/nacional")),
+    ufs: () => buscar<ResumoUf[]>(montar(amb, "/oficial/ufs")),
+    timeline: (limite = 2000) =>
+      buscar<PontoTimeline[]>(montar(amb, "/oficial/timeline", `limite=${limite}`)),
+    status: () => buscar<StatusColeta>(montar(amb, "/oficial/status")),
+  };
+}
+
+export type ApiCliente = ReturnType<typeof criarApi>;

@@ -1,0 +1,219 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as d3 from "d3";
+import type { ResumoUf } from "@/lib/api";
+import { inteiro, percentual } from "@/lib/format";
+import { corCandidato } from "@/lib/tema";
+import type { Geo } from "../mapa-tipos";
+import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
+
+type Pulso = { id: number; x: number; y: number; cor: string };
+
+/**
+ * Mapa de monitoramento.
+ *
+ * Passar o mouse sobre um estado mostra o resumo imediatamente, sem clique.
+ * Quando chega lote novo de votos, o estado afetado emite um pulso — a leitura
+ * é a mesma de um mapa de tráfego: o movimento indica onde o dado está
+ * entrando, e some sozinho.
+ *
+ * A geometria é projetada uma vez por tamanho de container e nunca é
+ * reconstruída quando chega dado novo, conforme o CLAUDE.md exige.
+ */
+export function MapaNOC({
+  geo,
+  ufs,
+  selecionada,
+  onSelecionar,
+}: {
+  geo: Geo;
+  ufs: Map<string, ResumoUf>;
+  selecionada: string | null;
+  onSelecionar: (sigla: string) => void;
+}) {
+  const caixaRef = useRef<HTMLDivElement | null>(null);
+  const [dim, setDim] = useState({ w: 640, h: 440 });
+  const [sobre, setSobre] = useState<string | null>(null);
+  const [cursor, setCursor] = useState({ x: 0, y: 0 });
+  const [pulsos, setPulsos] = useState<Pulso[]>([]);
+  const anterior = useRef<Map<string, number>>(new Map());
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const el = caixaRef.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([e]) =>
+      setDim({
+        w: Math.max(320, e.contentRect.width),
+        h: Math.max(260, e.contentRect.height),
+      }),
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  const caminhos = useMemo(() => {
+    const projecao = d3.geoMercator().fitSize([dim.w, dim.h], geo as never);
+    const gerador = d3.geoPath(projecao);
+    return geo.features.map((f) => ({
+      sigla: f.properties.sigla,
+      nome: f.properties.nome,
+      d: gerador(f.geometry) ?? "",
+      centro: gerador.centroid(f.geometry) as [number, number],
+    }));
+  }, [geo, dim]);
+
+  const centros = useMemo(
+    () => new Map(caminhos.map((c) => [c.sigla, c.centro])),
+    [caminhos],
+  );
+
+  // Emite pulso onde os votos aumentaram desde a leitura anterior.
+  useEffect(() => {
+    const novos: Pulso[] = [];
+    for (const [sigla, u] of ufs) {
+      const antes = anterior.current.get(sigla);
+      if (antes !== undefined && u.votos_validos > antes) {
+        const centro = centros.get(sigla);
+        if (centro) {
+          novos.push({
+            id: ++seq.current,
+            x: centro[0],
+            y: centro[1],
+            cor: corCandidato(u.lider_numero).forte,
+          });
+        }
+      }
+      anterior.current.set(sigla, u.votos_validos);
+    }
+    if (novos.length === 0) return;
+    setPulsos((p) => [...p, ...novos].slice(-60));
+    const t = setTimeout(
+      () => setPulsos((p) => p.filter((x) => !novos.some((n) => n.id === x.id))),
+      2200,
+    );
+    return () => clearTimeout(t);
+  }, [ufs, centros]);
+
+  const destacada = sobre ?? selecionada;
+  const resumo = destacada ? ufs.get(destacada) : null;
+
+  const cor = (sigla: string) => {
+    const u = ufs.get(sigla);
+    if (!u?.lider_numero) return { fill: "#0b140e", stroke: "#1b3a26" };
+    const c = corCandidato(u.lider_numero);
+    const t = Math.min(margemPercentual(u), MARGEM_MAX) / MARGEM_MAX;
+    return {
+      fill: d3.interpolateRgb(c.fraca, c.forte)(0.3 + t * 0.7),
+      stroke: c.forte,
+    };
+  };
+
+  return (
+    <div
+      ref={caixaRef}
+      className="relative h-full w-full"
+      onMouseMove={(e) => {
+        const r = caixaRef.current?.getBoundingClientRect();
+        if (r) setCursor({ x: e.clientX - r.left, y: e.clientY - r.top });
+      }}
+      onMouseLeave={() => setSobre(null)}
+    >
+      <svg
+        viewBox={`0 0 ${dim.w} ${dim.h}`}
+        className="h-full w-full"
+        role="img"
+        aria-label="Mapa de monitoramento da apuração por estado"
+      >
+        <defs>
+          <filter id="brilho">
+            <feGaussianBlur stdDeviation="2.4" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {caminhos.map((c) => {
+          const { fill, stroke } = cor(c.sigla);
+          const ativo = destacada === c.sigla;
+          return (
+            <path
+              key={c.sigla}
+              d={c.d}
+              fill={fill}
+              stroke={ativo ? "#ffdf00" : stroke}
+              strokeWidth={ativo ? 1.8 : 0.5}
+              strokeOpacity={ativo ? 1 : 0.55}
+              className="cursor-pointer transition-[fill] duration-500"
+              onMouseEnter={() => setSobre(c.sigla)}
+              onClick={() => onSelecionar(c.sigla)}
+            />
+          );
+        })}
+
+        {pulsos.map((p) => (
+          <circle
+            key={p.id}
+            cx={p.x}
+            cy={p.y}
+            fill="none"
+            stroke={p.cor}
+            className="pulso"
+            filter="url(#brilho)"
+          />
+        ))}
+
+        {caminhos.map((c) => (
+          <text
+            key={`t-${c.sigla}`}
+            x={c.centro[0]}
+            y={c.centro[1]}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fontSize={dim.w > 700 ? 9 : 7.5}
+            fontFamily="ui-monospace, monospace"
+            fill={destacada === c.sigla ? "#ffdf00" : "#cfe9d8"}
+            opacity={destacada === c.sigla ? 1 : 0.75}
+            pointerEvents="none"
+          >
+            {c.sigla}
+          </text>
+        ))}
+      </svg>
+
+      {resumo && (
+        <div
+          className="entra pointer-events-none absolute z-10 w-[210px] border border-[var(--verde)] bg-black/95 p-2 text-[11px] shadow-[0_0_18px_rgba(0,151,57,.35)]"
+          style={{
+            left: Math.min(cursor.x + 14, dim.w - 220),
+            top: Math.min(cursor.y + 14, dim.h - 120),
+          }}
+        >
+          <div className="flex items-baseline justify-between">
+            <strong className="font-mono text-sm text-[var(--amarelo)]">
+              {resumo.uf.toUpperCase()}
+            </strong>
+            <span className="text-[10px] text-[var(--texto-fraco)]">
+              {percentual(resumo.percentual_totalizado)} apurado
+            </span>
+          </div>
+          <p
+            className="mt-1 truncate font-semibold"
+            style={{ color: corCandidato(resumo.lider_numero).forte }}
+          >
+            {resumo.lider_nome}
+          </p>
+          <p className="font-mono text-[var(--texto)]">
+            {inteiro(resumo.lider_votos)} · {percentual(resumo.lider_percentual)}
+          </p>
+          <p className="mt-1 border-t border-[var(--borda)] pt-1 font-mono text-[10px] text-[var(--texto-fraco)]">
+            +{inteiro(resumo.diferenca_para_segundo)} sobre o 2º
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

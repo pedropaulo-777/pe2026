@@ -10,13 +10,23 @@ User=pp
 Group=pp
 WorkingDirectory=/home/pp/pe2026/frontend
 Environment=NODE_ENV=production
-Environment=PORT=3000
-Environment=HOSTNAME=127.0.0.1
 Environment=PATH=/home/pp/.local/node/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/pp/.local/node/bin/npm run start
+
+# Executa o next DIRETAMENTE, sem npm no meio.
+#
+# Com `npm run start`, o npm vira o processo principal da unidade: ele nao
+# repassa SIGTERM ao filho nem morre junto com ele. O resultado e um servico
+# que o systemd reporta como "active" sem nada escutando na porta, reinicia em
+# silencio indefinidamente e trava em stop-sigterm ate estourar o timeout.
+# Aconteceu aqui 678 vezes antes de ser notado, porque um processo iniciado a
+# mao segurava a porta e mascarava a falha.
+ExecStart=/home/pp/.local/node/bin/node /home/pp/pe2026/frontend/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
 
 Restart=always
 RestartSec=5
+# Garante que o grupo inteiro de processos morra no stop.
+KillMode=mixed
+TimeoutStopSec=20
 
 NoNewPrivileges=true
 PrivateTmp=true

@@ -1,74 +1,404 @@
 "use client";
 
-import { Evolucao } from "@/components/Evolucao";
-import { MapaEleitoral } from "@/components/MapaEleitoral";
-import { Placar } from "@/components/Placar";
-import { StatusBar } from "@/components/StatusBar";
-import { TabelaUfs } from "@/components/TabelaUfs";
-import { Totalizacao } from "@/components/Totalizacao";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+import { AMBIENTES, type Ambiente } from "@/lib/api";
+import type { Geo } from "@/components/mapa-tipos";
+import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
+import { corCandidato } from "@/lib/tema";
 import { useNacional } from "@/hooks/useNacional";
+import { BandeiraBrasil } from "@/components/noc/BandeiraBrasil";
+import { MapaNOC } from "@/components/noc/MapaNOC";
+import { Moldura } from "@/components/noc/Moldura";
+import { PlacarCentral } from "@/components/noc/PlacarCentral";
+import { Telemetria } from "@/components/noc/Telemetria";
+import { Evolucao } from "@/components/noc/Evolucao";
+
+const MapaNOC3D = dynamic(
+  () => import("@/components/noc/MapaNOC3D").then((m) => m.MapaNOC3D),
+  { ssr: false, loading: () => <Esperando texto="iniciando render 3D" /> },
+);
+
+function Esperando({ texto }: { texto: string }) {
+  return (
+    <div className="flex h-full items-center justify-center">
+      <p className="respiro font-mono text-[11px] tracking-widest text-[var(--texto-fraco)]">
+        {texto.toUpperCase()}…
+      </p>
+    </div>
+  );
+}
 
 export default function Painel() {
-  const { resultado, status, conectado, erro } = useNacional();
+  const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
+  const [modo, setModo] = useState<"2d" | "3d">("2d");
+  const [geo, setGeo] = useState<Geo | null>(null);
+  const [selecionada, setSelecionada] = useState<string | null>(null);
+
+  const { resultado, ufs, status, conectado, semDados, erro } =
+    useNacional(ambiente);
+
+  useEffect(() => {
+    fetch("/geo/br-uf.json")
+      .then((r) => r.json())
+      .then(setGeo)
+      .catch(() => undefined);
+  }, []);
+
+  const lider = resultado?.derivado.lider_numero ?? null;
+  const margem = useMemo(() => {
+    if (!resultado?.derivado.diferenca_percentual) return 0;
+    return Math.abs(Number(resultado.derivado.diferenca_percentual));
+  }, [resultado]);
+
+  const alternarUf = (s: string) =>
+    setSelecionada((atual) => (atual === s ? null : s));
+
+  const detalhe = selecionada ? ufs.get(selecionada) : null;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">
-            Painel Eleitoral
+    <main className="grade-noc flex h-screen w-screen flex-col gap-2 overflow-hidden p-2">
+      {/* ── Barra superior ─────────────────────────────────────────── */}
+      <header className="moldura flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-1 px-3 py-1.5">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-sm font-bold tracking-[0.22em] text-[var(--amarelo)]">
+            PAINEL ELEITORAL
           </h1>
-          <p className="text-xs text-slate-500">
-            Dados oficiais do Tribunal Superior Eleitoral
-          </p>
+          <span className="text-[10px] tracking-[0.14em] text-[var(--texto-fraco)]">
+            TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+          </span>
         </div>
-        {resultado && (
-          <p className="text-xs text-slate-500">
-            Eleição{" "}
-            <span className="font-mono text-slate-400">{resultado.eleicao}</span>{" "}
-            · {resultado.turno}º turno · snapshot{" "}
-            <span className="font-mono text-slate-400">
-              {resultado.snapshot_id}
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
+          <Indicador
+            ok={conectado}
+            rotuloOk="TEMPO REAL"
+            rotuloFalha="RECONECTANDO"
+          />
+          <Indicador
+            ok={!!status?.ultima_coleta}
+            rotuloOk="COLETA ATIVA"
+            rotuloFalha="COLETA SEM REGISTRO"
+          />
+          <span className="text-[var(--texto-fraco)]">
+            TSE{" "}
+            <span className="font-mono text-[var(--texto)]">
+              {dataHora(status?.ultimo_dado_oficial)}
             </span>
-          </p>
-        )}
+          </span>
+          <span className="text-[var(--texto-fraco)]">
+            SNAPSHOTS{" "}
+            <span className="font-mono text-[var(--verde-claro)]">
+              {inteiro(status?.snapshots_total)}
+            </span>
+          </span>
+
+          <div className="flex overflow-hidden border border-[var(--borda)]">
+            {AMBIENTES.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setAmbiente(a)}
+                aria-pressed={ambiente.id === a.id}
+                className={`px-2 py-0.5 font-mono text-[10px] tracking-wider transition-colors ${
+                  ambiente.id === a.id
+                    ? a.sintetico
+                      ? "bg-[#4a3b00] text-[var(--amarelo)]"
+                      : "bg-[var(--verde)] text-black"
+                    : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
+                }`}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
-      <StatusBar status={status} conectado={conectado} />
-
-      {erro && (
-        <div className="rounded border border-rose-900 bg-rose-950/40 p-3 text-sm text-rose-300">
-          Falha ao consultar a API: {erro}
+      {ambiente.sintetico && (
+        <div className="shrink-0 border border-[#6b5300] bg-[#241c00] px-3 py-1 text-center text-[10px] font-semibold tracking-[0.2em] text-[var(--amarelo)]">
+          AMBIENTE SIMULADO — DADO SINTÉTICO DE ENSAIO, NÃO É RESULTADO OFICIAL
         </div>
       )}
 
-      {!resultado ? (
-        <p className="py-16 text-center text-sm text-slate-600">
-          Carregando dados da apuração…
-        </p>
-      ) : (
-        <>
-          <Placar dados={resultado} />
-          <Totalizacao dados={resultado} />
-          <Evolucao gatilho={resultado.snapshot_id} />
-          <MapaEleitoral gatilho={resultado.snapshot_id} />
-          <TabelaUfs gatilho={resultado.snapshot_id} />
-        </>
-      )}
+      {/* ── Corpo ──────────────────────────────────────────────────── */}
+      <div className="grid min-h-0 flex-1 grid-cols-12 grid-rows-[auto_1fr] gap-2">
+        {/* Placar central, largura total */}
+        <div className="col-span-12">
+          <Moldura
+            titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
+            origem="oficial"
+            varredura
+            altura={150}
+          >
+            {resultado ? (
+              <PlacarCentral dados={resultado} />
+            ) : semDados ? (
+              <AguardandoPleito ambiente={ambiente} />
+            ) : erro ? (
+              <Esperando texto={`falha na api: ${erro}`} />
+            ) : (
+              <Esperando texto="carregando" />
+            )}
+          </Moldura>
+        </div>
 
-      <footer className="border-t border-slate-800 pt-4 text-[11px] leading-relaxed text-slate-600">
-        <p>
-          Os números identificados como <strong>dado oficial</strong> são
-          recebidos diretamente do TSE e preservados sem transformação. Os
-          marcados como <strong>cálculo</strong> são derivados por aritmética a
-          partir deles.
-        </p>
-        <p className="mt-1">
-          Este painel não exibe projeções nem estimativas de resultado. Análise
-          estatística, quando houver, fica em área separada e não altera o
-          resultado oficial.
-        </p>
-      </footer>
+        {/* Coluna esquerda */}
+        <div className="col-span-3 flex min-h-0 flex-col gap-2">
+          <Moldura
+            titulo="TOTALIZAÇÃO"
+            origem="oficial"
+            className="shrink-0"
+            corpoClassName="p-2"
+          >
+            {resultado ? (
+              <Totalizador dados={resultado} />
+            ) : (
+              <Esperando texto="sem dado" />
+            )}
+          </Moldura>
+
+          <Moldura
+            titulo="EVOLUÇÃO PERCENTUAL"
+            origem="calculo"
+            altura={176}
+          >
+            <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
+          </Moldura>
+
+          <Moldura
+            titulo="FLUXO DE COLETA"
+            origem="oficial"
+            className="min-h-[140px] flex-1"
+          >
+            <Telemetria
+              status={status}
+              ufs={ufs}
+              snapshotId={resultado?.snapshot_id ?? null}
+            />
+          </Moldura>
+        </div>
+
+        {/* Mapa central */}
+        <div className="col-span-7 min-h-0">
+          <Moldura
+            titulo="MONITORAMENTO POR UNIDADE DA FEDERAÇÃO"
+            origem="oficial"
+            corpoClassName="relative"
+            acoes={
+              <div className="flex overflow-hidden border border-[var(--borda)]">
+                {(["2d", "3d"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setModo(m)}
+                    aria-pressed={modo === m}
+                    className={`px-2 py-0.5 font-mono text-[10px] ${
+                      modo === m
+                        ? "bg-[var(--verde)] text-black"
+                        : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
+                    }`}
+                  >
+                    {m.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {!geo ? (
+              <Esperando texto="carregando malha do ibge" />
+            ) : modo === "2d" ? (
+              <MapaNOC
+                geo={geo}
+                ufs={ufs}
+                selecionada={selecionada}
+                onSelecionar={alternarUf}
+              />
+            ) : (
+              <MapaNOC3D
+                geo={geo}
+                ufs={ufs}
+                selecionada={selecionada}
+                onSelecionar={alternarUf}
+              />
+            )}
+
+            {detalhe && (
+              <div className="entra absolute bottom-2 left-2 border border-[var(--verde)] bg-black/92 px-2 py-1.5 text-[11px]">
+                <strong className="font-mono text-[var(--amarelo)]">
+                  {detalhe.uf.toUpperCase()}
+                </strong>{" "}
+                <span className="text-[var(--texto-fraco)]">
+                  {percentual(detalhe.percentual_totalizado)} apurado
+                </span>
+                <p style={{ color: corCandidato(detalhe.lider_numero).forte }}>
+                  {detalhe.lider_nome} · {inteiro(detalhe.lider_votos)}
+                </p>
+              </div>
+            )}
+          </Moldura>
+        </div>
+
+        {/* Coluna direita */}
+        <div className="col-span-2 flex min-h-0 flex-col gap-2">
+          <Moldura titulo="ÍNDICE VISUAL" origem="analise" corpoClassName="p-1">
+            <BandeiraBrasil liderNumero={lider} margemPontos={margem} />
+          </Moldura>
+
+          <Moldura
+            titulo="ESTADOS"
+            origem="oficial"
+            className="min-h-0 flex-1"
+            corpoClassName="overflow-y-auto"
+          >
+            <ListaUfs
+              ufs={ufs}
+              selecionada={selecionada}
+              onSelecionar={alternarUf}
+            />
+          </Moldura>
+        </div>
+      </div>
     </main>
+  );
+}
+
+function Indicador({
+  ok,
+  rotuloOk,
+  rotuloFalha,
+}: {
+  ok: boolean;
+  rotuloOk: string;
+  rotuloFalha: string;
+}) {
+  return (
+    <span className="flex items-center gap-1.5 text-[var(--texto-fraco)]">
+      <span
+        className={`inline-block h-1.5 w-1.5 rounded-full ${ok ? "respiro" : ""}`}
+        style={{ background: ok ? "var(--verde-claro)" : "#8a6d00" }}
+      />
+      {ok ? rotuloOk : rotuloFalha}
+    </span>
+  );
+}
+
+function AguardandoPleito({ ambiente }: { ambiente: Ambiente }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-1">
+      <p className="respiro font-mono text-sm tracking-[0.2em] text-[var(--amarelo)]">
+        AGUARDANDO DIVULGAÇÃO
+      </p>
+      <p className="text-[11px] text-[var(--texto-fraco)]">
+        {ambiente.nota ?? "sem dado para este pleito"}
+      </p>
+      <p className="text-[10px] text-[var(--texto-fraco)]">
+        O coletor consulta em intervalo crescente enquanto os arquivos não
+        existem, para não ser bloqueado pelo TSE.
+      </p>
+    </div>
+  );
+}
+
+function Totalizador({
+  dados,
+}: {
+  dados: NonNullable<ReturnType<typeof useNacional>["resultado"]>;
+}) {
+  const pct = paraNumero(dados.secoes.percentual);
+  const kpis = [
+    ["VÁLIDOS", dados.votos.validos],
+    ["BRANCOS", dados.votos.brancos],
+    ["NULOS", dados.votos.nulos],
+    ["ABSTENÇÃO", dados.eleitorado.abstencao],
+  ] as const;
+
+  return (
+    <div className="flex h-full flex-col justify-between">
+      <div>
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono text-3xl font-bold text-[var(--verde-claro)]">
+            {percentual(dados.secoes.percentual)}
+          </span>
+          {dados.final && (
+            <span className="bg-[var(--verde)] px-1 py-px text-[9px] font-bold text-black">
+              FINAL
+            </span>
+          )}
+        </div>
+        <p className="font-mono text-[10px] text-[var(--texto-fraco)]">
+          {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)} seções
+        </p>
+        <div className="mt-1.5 h-1.5 overflow-hidden bg-[#0c140f]">
+          <div
+            className="h-full bg-[var(--verde-claro)] transition-[width] duration-700"
+            style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
+          />
+        </div>
+      </div>
+
+      <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+        {kpis.map(([rotulo, valor]) => (
+          <div key={rotulo}>
+            <dt className="text-[9px] tracking-wider text-[var(--texto-fraco)]">
+              {rotulo}
+            </dt>
+            <dd className="font-mono text-[13px] text-[var(--texto)]">
+              {inteiro(valor)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function ListaUfs({
+  ufs,
+  selecionada,
+  onSelecionar,
+}: {
+  ufs: Map<string, import("@/lib/api").ResumoUf>;
+  selecionada: string | null;
+  onSelecionar: (s: string) => void;
+}) {
+  const lista = [...ufs.values()].sort((a, b) => b.votos_validos - a.votos_validos);
+
+  if (lista.length === 0) {
+    return <Esperando texto="sem estados" />;
+  }
+
+  return (
+    <ul className="divide-y divide-[#0c1a12] text-[10px]">
+      {lista.map((u) => {
+        const c = corCandidato(u.lider_numero);
+        const ativo = selecionada === u.uf.toUpperCase();
+        return (
+          <li key={u.uf}>
+            <button
+              type="button"
+              onClick={() => onSelecionar(u.uf.toUpperCase())}
+              className={`flex w-full items-center gap-1.5 px-2 py-1 text-left transition-colors hover:bg-[#0b1710] ${
+                ativo ? "bg-[#10281a]" : ""
+              }`}
+            >
+              <span className="w-5 shrink-0 font-mono font-bold text-[var(--texto)]">
+                {u.uf.toUpperCase()}
+              </span>
+              <span
+                className="h-2.5 w-2.5 shrink-0"
+                style={{ background: c.cor, boxShadow: `0 0 6px ${c.cor}` }}
+              />
+              <span className="min-w-0 flex-1 truncate font-mono text-[var(--texto-fraco)]">
+                {percentual(u.lider_percentual)}
+              </span>
+              <span className="shrink-0 font-mono text-[9px] text-[var(--texto-fraco)]">
+                {percentual(u.percentual_totalizado)}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

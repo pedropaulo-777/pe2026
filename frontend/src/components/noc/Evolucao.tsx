@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as d3 from "d3";
+import { criarApi, type Ambiente, type PontoTimeline } from "@/lib/api";
+import { horario } from "@/lib/format";
+import { corCandidato } from "@/lib/tema";
+
+type Serie = { numero: string; pontos: { t: Date; pct: number }[] };
+
+/**
+ * Evolução percentual ao longo da apuração.
+ *
+ * O eixo do tempo usa o horário de totalização informado pelo TSE, nunca o
+ * horário em que coletamos: usar o nosso embutiria latência de rede e jitter de
+ * polling na curva, produzindo "variações" que são artefato do coletor.
+ *
+ * Quando todos os snapshots compartilham o mesmo instante não há série a
+ * desenhar, e a tela diz isso em vez de exibir eixos vazios.
+ */
+export function Evolucao({
+  ambiente,
+  gatilho,
+}: {
+  ambiente: Ambiente;
+  gatilho: number | null;
+}) {
+  const [pontos, setPontos] = useState<PontoTimeline[]>([]);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const caixaRef = useRef<HTMLDivElement | null>(null);
+  const [dim, setDim] = useState({ w: 640, h: 150 });
+
+  useEffect(() => {
+    criarApi(ambiente)
+      .timeline(2000)
+      .then(setPontos)
+      .catch(() => setPontos([]));
+  }, [ambiente, gatilho]);
+
+  useEffect(() => {
+    const el = caixaRef.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([e]) =>
+      setDim({
+        w: Math.max(260, e.contentRect.width),
+        h: Math.max(90, e.contentRect.height),
+      }),
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  const instantes = useMemo(
+    () => new Set(pontos.filter((p) => p.totalizado_em).map((p) => p.totalizado_em)).size,
+    [pontos],
+  );
+
+  const series: Serie[] = useMemo(() => {
+    const porNumero = new Map<string, { t: Date; pct: number }[]>();
+    for (const p of pontos) {
+      if (!p.totalizado_em || p.votos_validos <= 0) continue;
+      const t = new Date(p.totalizado_em);
+      for (const [numero, votos] of Object.entries(p.por_candidato)) {
+        const l = porNumero.get(numero) ?? [];
+        l.push({ t, pct: (votos / p.votos_validos) * 100 });
+        porNumero.set(numero, l);
+      }
+    }
+    return [...porNumero.entries()]
+      .map(([numero, l]) => ({
+        numero,
+        pontos: l.sort((a, b) => a.t.getTime() - b.t.getTime()),
+      }))
+      .sort((a, b) => Number(a.numero) - Number(b.numero));
+  }, [pontos]);
+
+  useEffect(() => {
+    const svg = d3.select(svgRef.current);
+    svg.selectAll("*").remove();
+    if (instantes < 2 || series.length === 0) return;
+
+    const m = { top: 8, right: 30, bottom: 16, left: 30 };
+    const todos = series.flatMap((s) => s.pontos);
+
+    const x = d3
+      .scaleTime()
+      .domain(d3.extent(todos, (p) => p.t) as [Date, Date])
+      .range([m.left, dim.w - m.right]);
+
+    const maior = d3.max(todos, (p) => p.pct) ?? 100;
+    const y = d3
+      .scaleLinear()
+      .domain([0, Math.min(100, Math.ceil(maior / 10) * 10 + 5)])
+      .range([dim.h - m.bottom, m.top]);
+
+    svg.attr("viewBox", `0 0 ${dim.w} ${dim.h}`);
+
+    svg
+      .append("g")
+      .attr("transform", `translate(0,${dim.h - m.bottom})`)
+      .call(d3.axisBottom(x).ticks(4).tickSizeOuter(0))
+      .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
+      .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
+
+    svg
+      .append("g")
+      .attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(3).tickFormat((v) => `${v}%`))
+      .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
+      .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
+
+    const linha = d3
+      .line<{ t: Date; pct: number }>()
+      .x((p) => x(p.t))
+      .y((p) => y(p.pct))
+      .curve(d3.curveMonotoneX);
+
+    for (const s of series) {
+      const c = corCandidato(s.numero);
+      svg
+        .append("path")
+        .datum(s.pontos)
+        .attr("fill", "none")
+        .attr("stroke", c.cor)
+        .attr("stroke-width", 1.8)
+        .attr("d", linha);
+
+      const ultimo = s.pontos.at(-1);
+      if (ultimo) {
+        svg
+          .append("circle")
+          .attr("cx", x(ultimo.t))
+          .attr("cy", y(ultimo.pct))
+          .attr("r", 2.6)
+          .attr("fill", c.forte);
+        svg
+          .append("text")
+          .attr("x", dim.w - m.right + 4)
+          .attr("y", y(ultimo.pct) + 3)
+          .attr("fill", c.forte)
+          .attr("font-size", 9)
+          .attr("font-family", "ui-monospace, monospace")
+          .text(s.numero);
+      }
+    }
+  }, [series, dim, instantes]);
+
+  return (
+    <div ref={caixaRef} className="h-full w-full px-1">
+      {instantes < 2 ? (
+        <div className="flex h-full flex-col items-center justify-center gap-0.5 px-3 text-center">
+          <p className="font-mono text-[10px] tracking-wider text-[var(--texto-fraco)]">
+            SEM SÉRIE TEMPORAL
+          </p>
+          <p className="text-[9px] leading-tight text-[var(--texto-fraco)]">
+            {instantes === 1
+              ? "todos os snapshots têm o mesmo horário de totalização"
+              : "nenhum snapshot com horário informado"}
+          </p>
+        </div>
+      ) : (
+        <>
+          <svg ref={svgRef} className="h-[calc(100%-12px)] w-full" />
+          <p className="text-center text-[8px] text-[var(--texto-fraco)]">
+            eixo: horário de totalização do TSE ({horario(pontos[0]?.totalizado_em)} →{" "}
+            {horario(pontos.at(-1)?.totalizado_em)})
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
