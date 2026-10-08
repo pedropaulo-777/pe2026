@@ -109,7 +109,7 @@ export function Evolucao({
     svg.selectAll("*").remove();
     if (instantes < 2 || series.length === 0) return;
 
-    const m = { top: 8, right: 30, bottom: 16, left: 30 };
+    const m = { top: 18, right: 38, bottom: 22, left: 46 };
     const todos = series.flatMap((s) => s.pontos);
 
     const x = d3
@@ -142,10 +142,33 @@ export function Evolucao({
 
     svg.attr("viewBox", `0 0 ${dim.w} ${dim.h}`);
 
+    // Grade horizontal: com o eixo recortado, a distancia entre as duas
+    // series e pequena, e sem referencia visual nao da para estimar quanto
+    // vale a separacao olhando.
+    const marcasY = y.ticks(dim.h > 300 ? 8 : 4);
+    svg
+      .append("g")
+      .selectAll("line")
+      .data(marcasY)
+      .join("line")
+      .attr("x1", m.left)
+      .attr("x2", dim.w - m.right)
+      .attr("y1", (v) => y(v))
+      .attr("y2", (v) => y(v))
+      .attr("stroke", "#13311f")
+      .attr("stroke-width", 0.6)
+      .attr("stroke-dasharray", "2 4");
+
     svg
       .append("g")
       .attr("transform", `translate(0,${dim.h - m.bottom})`)
-      .call(d3.axisBottom(x).ticks(4).tickSizeOuter(0))
+      .call(
+        d3
+          .axisBottom(x)
+          .ticks(Math.max(4, Math.min(10, Math.floor(dim.w / 130))))
+          .tickFormat((v) => horario(new Date(v as Date).toISOString()))
+          .tickSizeOuter(0),
+      )
       .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
 
@@ -155,8 +178,8 @@ export function Evolucao({
       .call(
         d3
           .axisLeft(y)
-          .ticks(dim.h > 260 ? 6 : 3)
-          .tickFormat((v) => `${Number(v).toFixed(1).replace(".", ",")}%`),
+          .tickValues(marcasY)
+          .tickFormat((v) => `${Number(v).toFixed(2).replace(".", ",")}%`),
       )
       .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
@@ -172,11 +195,18 @@ export function Evolucao({
       .attr("font-family", "ui-monospace, monospace")
       .text("eixo recortado — não começa em zero");
 
+    // Linear, nao `curveMonotoneX`.
+    //
+    // A curva monotona suaviza: entre duas medicoes ela desenha um caminho
+    // que o dado nao sustenta, arredondando os degraus de cada bloco
+    // justamente onde esta a informacao -- um lote grande entrando aparece
+    // como degrau, e a suavizacao o transformava em rampa. Linear liga os
+    // pontos medidos e nada mais.
     const linha = d3
       .line<{ t: Date; pct: number }>()
       .x((p) => x(p.t))
       .y((p) => y(p.pct))
-      .curve(d3.curveMonotoneX);
+      .curve(d3.curveLinear);
 
     for (const s of series) {
       const c = corCandidato(s.numero);
@@ -188,6 +218,22 @@ export function Evolucao({
         .attr("stroke-width", 1.8)
         .attr("d", linha);
 
+      // Marca cada medicao, quando ha espaco para elas nao virarem borrao.
+      // E o que separa "a linha passou por aqui" de "houve leitura aqui".
+      const espacamento = (dim.w - m.left - m.right) / Math.max(s.pontos.length, 1);
+      if (espacamento >= 6) {
+        svg
+          .append("g")
+          .selectAll("circle")
+          .data(s.pontos)
+          .join("circle")
+          .attr("cx", (d) => x(d.t))
+          .attr("cy", (d) => y(d.pct))
+          .attr("r", espacamento >= 14 ? 2 : 1.4)
+          .attr("fill", c.forte)
+          .attr("opacity", 0.85);
+      }
+
       const ultimo = s.pontos.at(-1);
       if (ultimo) {
         svg
@@ -197,11 +243,21 @@ export function Evolucao({
           .attr("r", 2.6)
           .attr("fill", c.forte);
         svg
+          .append("circle")
+          .attr("cx", x(ultimo.t))
+          .attr("cy", y(ultimo.pct))
+          .attr("r", 5)
+          .attr("fill", "none")
+          .attr("stroke", c.forte)
+          .attr("stroke-width", 1)
+          .attr("opacity", 0.5);
+        svg
           .append("text")
-          .attr("x", dim.w - m.right + 4)
+          .attr("x", dim.w - m.right + 5)
           .attr("y", y(ultimo.pct) + 3)
           .attr("fill", c.forte)
           .attr("font-size", 9)
+          .attr("font-weight", "bold")
           .attr("font-family", "ui-monospace, monospace")
           .text(s.numero);
       }

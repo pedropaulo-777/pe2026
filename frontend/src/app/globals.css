@@ -28,6 +28,12 @@
   --aviso-fundo: #241c00;
   --aviso-borda: #6b5300;
   --aviso-texto: #ffdf00;
+  /* Trilho da barra de totalizacao: a parte AINDA NAO apurada.
+     Precisa de token proprio e de contraste contra o fundo. Cravado quase
+     preto, ele sumia e a barra parecia flutuar sem comeco nem fim -- nao
+     dava para ver quanto falta, so quanto ja foi. */
+  --trilho: rgba(255, 255, 255, 0.17);
+  --trilho-borda: rgba(255, 255, 255, 0.26);
 }
 
 body {
@@ -211,6 +217,8 @@ pre {
   --aviso-fundo: #fff3bf;
   --aviso-borda: #c9a227;
   --aviso-texto: #6b5300;
+  --trilho: rgba(7, 22, 30, 0.16);
+  --trilho-borda: rgba(7, 22, 30, 0.3);
 }
 
 /*

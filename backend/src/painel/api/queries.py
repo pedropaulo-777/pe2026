@@ -138,24 +138,51 @@ def resultado_abrangencia(
     )
 
 
+def consulta_ultimos_snapshots(
+    eleicao: int, cargo: int, abrangencia: str, limite: int
+):
+    """Seleciona os `limite` snapshots mais recentes da abrangencia.
+
+    Separada de `timeline` para poder ser verificada sem banco: os modelos
+    usam JSONB e nao sobem em SQLite, entao o teste compila a consulta e
+    confere o sentido da ordenacao.
+    """
+    return (
+        select(Snapshot)
+        .where(
+            Snapshot.eleicao == eleicao,
+            Snapshot.cargo == cargo,
+            Snapshot.codigo_abrangencia == abrangencia,
+        )
+        .order_by(Snapshot.totalizado_em.desc().nullslast(), Snapshot.id.desc())
+        .limit(limite)
+    )
+
+
 def timeline(
     session: Session, eleicao: int, cargo: int, abrangencia: str = "br", limite: int = 500
 ) -> list[schemas.PontoTimeline]:
-    """Serie historica ordenada pelo horario de totalizacao do TSE."""
+    """Serie historica ordenada pelo horario de totalizacao do TSE.
+
+    Devolve os `limite` snapshots MAIS RECENTES, em ordem cronologica.
+
+    A consulta ordenava crescente e cortava no limite, o que entregava os mais
+    ANTIGOS: com 61 mil snapshots no ensaio, o grafico desenhava as primeiras
+    horas de coleta e nunca a apuracao em curso -- uma serie que nao alcancava
+    o presente e, por isso, nao batia com o placar ao lado.
+
+    O corte e feito decrescente e a lista e invertida depois, de modo que o
+    consumidor sempre recebe a janela mais recente em ordem crescente.
+    """
     snapshots = list(
         session.scalars(
-            select(Snapshot)
-            .where(
-                Snapshot.eleicao == eleicao,
-                Snapshot.cargo == cargo,
-                Snapshot.codigo_abrangencia == abrangencia,
-            )
-            .order_by(Snapshot.totalizado_em.asc().nullsfirst(), Snapshot.id.asc())
-            .limit(limite)
+            consulta_ultimos_snapshots(eleicao, cargo, abrangencia, limite)
         )
     )
     if not snapshots:
         return []
+
+    snapshots.reverse()
 
     ids = [s.id for s in snapshots]
 

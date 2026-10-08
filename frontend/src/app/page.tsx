@@ -209,47 +209,18 @@ export default function Painel() {
         </div>
 
         <div className="flex min-h-0 flex-1 gap-2">
-        {/* Coluna esquerda — cresce com a sobra lateral do mapa */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {/* Absorve a altura livre da coluna: é o painel onde a leitura
-              depende de espaço, porque duas séries quase coladas num gráfico
-              baixo viram uma linha só. */}
+        {/* Coluna esquerda — só a evolução, ocupando tudo.
+            É o único painel cuja leitura depende de área: duas séries a um
+            ponto percentual de distância precisam de altura para se separar e
+            de largura para mostrar os degraus de cada bloco. */}
+        <div className="flex min-w-0 flex-1 flex-col">
           <Moldura
             titulo="EVOLUÇÃO PERCENTUAL"
             origem="calculo"
-            className="min-h-[280px] flex-1"
+            className="min-h-0 flex-1"
           >
             <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
           </Moldura>
-
-          {/* Fluxo e velocidade lado a lado: as duas medem a mesma coisa —
-              como a coleta está andando — e ficavam em colunas opostas da
-              tela, obrigando a juntar as duas metades de olho. */}
-          <div className="flex shrink-0 gap-2" style={{ height: 196 }}>
-            <Moldura
-              titulo="FLUXO DE COLETA"
-              origem="oficial"
-              className="min-w-0 flex-1"
-            >
-              <Telemetria
-                status={status}
-                ufs={ufs}
-                snapshotId={resultado?.snapshot_id ?? null}
-              />
-            </Moldura>
-
-            <Moldura
-              titulo="VELOCIDADE DA APURAÇÃO"
-              origem="calculo"
-              className="min-w-0 flex-1"
-            >
-              {resultado ? (
-                <Velocidade dados={resultado} />
-              ) : (
-                <Esperando texto="sem dado" />
-              )}
-            </Moldura>
-          </div>
         </div>
 
         {/* Mapa central, sem moldura.
@@ -298,11 +269,11 @@ export default function Painel() {
             Com as duas colunas crescendo igual, a sobra se divide em partes
             iguais e o mapa fica no centro da tela, em vez de empurrado para a
             direita por uma coluna esquerda larga. */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-0 flex-1 gap-2">
           <Moldura
             titulo="ESTADOS"
             origem="oficial"
-            className="min-h-0 flex-1"
+            className="min-w-0 flex-1"
             corpoClassName="overflow-y-auto"
           >
             <ListaUfs
@@ -311,6 +282,35 @@ export default function Painel() {
               onSelecionar={alternarUf}
             />
           </Moldura>
+
+          {/* Ao lado dos estados: as duas medem como a coleta está andando, e
+              ficam juntas uma sobre a outra. Saíram da coluna da esquerda
+              para devolver a área inteira ao gráfico de evolução. */}
+          <div className="flex w-[300px] shrink-0 flex-col gap-2">
+            <Moldura
+              titulo="VELOCIDADE DA APURAÇÃO"
+              origem="calculo"
+              altura={214}
+            >
+              {resultado ? (
+                <Velocidade dados={resultado} />
+              ) : (
+                <Esperando texto="sem dado" />
+              )}
+            </Moldura>
+
+            <Moldura
+              titulo="FLUXO DE COLETA"
+              origem="oficial"
+              className="min-h-0 flex-1"
+            >
+              <Telemetria
+                status={status}
+                ufs={ufs}
+                snapshotId={resultado?.snapshot_id ?? null}
+              />
+            </Moldura>
+          </div>
         </div>
         </div>
       </div>
@@ -401,9 +401,17 @@ function FaixaTotalizacao({
           <p className="text-[9px] tracking-[0.12em] text-[var(--texto-fraco)]">
             SEÇÕES TOTALIZADAS
           </p>
-          <div className="mt-1 h-1.5 w-full overflow-hidden bg-[#0c140f]">
+          {/* O trilho e a parte que falta apurar, e precisa ser visivel:
+              sem contraste a barra nao diz quanto resta, so quanto foi. */}
+          <div
+            className="mt-1 h-2 w-full overflow-hidden rounded-full"
+            style={{
+              background: "var(--trilho)",
+              boxShadow: "inset 0 0 0 1px var(--trilho-borda)",
+            }}
+          >
             <div
-              className="h-full bg-[var(--verde-claro)] transition-[width] duration-700"
+              className="h-full rounded-full bg-[var(--verde-claro)] transition-[width] duration-700"
               style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
             />
           </div>
