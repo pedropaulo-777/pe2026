@@ -151,7 +151,34 @@ kill "$(cat /tmp/ensaio_collector.pid)" "$(cat /tmp/ensaio_server.pid)"
 > PID explícito, ou quebre o padrão com classe de caractere
 > (`painel.collector.runn[e]r`).
 
-### 2.6 Referência de estado saudável
+### 2.6 O ensaio e ciclico
+
+O servidor de ensaio **nao para em 100%**: ao fechar um ciclo (`--duracao`,
+padrao 3600s) recomeca de 0. Antes ele saturava e o painel ficava exibindo
+100% congelado para sempre, inutil tanto para demonstrar a tela quanto para
+exercitar o pipeline.
+
+A fase vem do relogio de parede, nao de quando o processo subiu, entao
+reiniciar o servico nao repete ciclo. Conferir:
+
+```bash
+curl -s http://127.0.0.1:8099/estado | python3 -m json.tool
+```
+
+`fracao` tem de estar entre 0 e 1 e andando; `ciclo` cresce de hora em hora.
+
+**Cada ciclo recebe um dia simulado proprio**, para que o horario de
+totalizacao sempre cresca — dois ciclos no mesmo intervalo de horarios
+embaralhariam as series no banco. A consequencia e que a **data simulada
+avanca um dia por hora real**: depois de 24h de ensaio continuo ela ja esta
+mais de um mes a frente de 25/10. Nao afeta a apuracao nem a integridade, mas
+a data na tela do simulado nao e a do pleito.
+
+Alternativa, se incomodar: apagar o schema `ensaio` no inicio de cada ciclo e
+manter a data fixa em 25/10. E operacao destrutiva, ainda que sobre dado
+sintetico, e nao esta implementada.
+
+### 2.7 Referência de estado saudável
 
 | Medida | Valor observado |
 |---|---|

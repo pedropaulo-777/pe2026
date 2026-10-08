@@ -65,15 +65,55 @@ INICIO_SIMULADO = datetime(2026, 10, 25, 17, 0, 0)
 JANELA_SIMULADA = timedelta(hours=6)
 
 
+#: Ancora do relogio ciclico: 2026-10-08T00:00:00Z, em segundos Unix.
+#:
+#: Fixa no codigo de proposito. Derivar o ciclo do instante em que o processo
+#: subiu faria cada reinicio recomecar do ciclo zero, e os snapshots do ensaio
+#: novo cairiam exatamente sobre os horarios simulados do anterior --
+#: intercalados na mesma serie temporal, sem como separar um do outro.
+#:
+#: Perto da data de uso, e nao no inicio do ano, porque o numero do ciclo entra
+#: na data simulada: com ancora em janeiro o indice ja passava de 6700 e a
+#: apuracao sintetica aparecia datada em 2045.
+EPOCA_CICLO = 1_791_417_600
+
+
+def fase_atual() -> tuple[int, Decimal]:
+    """Ciclo em curso e a fracao ja percorrida dele.
+
+    O ensaio e ciclico: ao chegar em 100% recomeca, em vez de ficar parado no
+    fim. Antes `fracao_atual` saturava em 1 e o painel exibia 100% congelado
+    para sempre -- inutil tanto para demonstrar a tela quanto para exercitar o
+    pipeline, que e a razao de o ensaio existir.
+
+    Derivado do relogio de parede, nao de `time.monotonic()`: assim a fase e
+    funcao pura do horario e sobrevive a reinicio do processo sem repetir
+    ciclo.
+    """
+    decorrido = time.time() - EPOCA_CICLO
+    duracao = Decimal(_estado["duracao"])
+    ciclo = int(decorrido // _estado["duracao"])
+    fracao = (Decimal(decorrido) % duracao) / duracao
+    return ciclo, min(Decimal(1), max(Decimal(0), fracao)).quantize(Decimal("0.0001"))
+
+
 def fracao_atual() -> Decimal:
-    decorrido = time.monotonic() - _estado["inicio"]
-    bruta = Decimal(decorrido) / Decimal(_estado["duracao"])
-    return min(Decimal(1), max(Decimal(0), bruta)).quantize(Decimal("0.0001"))
+    return fase_atual()[1]
 
 
 def instante_simulado() -> datetime:
-    """Relogio da apuracao sintetica, proporcional ao avanco do ensaio."""
-    return INICIO_SIMULADO + JANELA_SIMULADA * float(fracao_atual())
+    """Relogio da apuracao sintetica, proporcional ao avanco do ensaio.
+
+    Cada ciclo ganha um dia simulado proprio, de modo que o horario de
+    totalizacao sempre cresce. Sem isso, dois ciclos produziriam o mesmo
+    intervalo de horarios e suas series ficariam embaralhadas no banco.
+    """
+    ciclo, fracao = fase_atual()
+    return (
+        INICIO_SIMULADO
+        + timedelta(days=ciclo)
+        + JANELA_SIMULADA * float(fracao)
+    )
 
 
 def _semente(uf: str) -> int:
@@ -157,9 +197,12 @@ async def dados(
 @app.get("/estado")
 async def estado() -> dict:
     """Introspeccao do ensaio, para acompanhar o avanco."""
+    ciclo, fracao = fase_atual()
     return {
-        "fracao": str(fracao_atual()),
-        "decorrido_s": round(time.monotonic() - _estado["inicio"], 1),
+        "ciclo": ciclo,
+        "fracao": str(fracao),
+        "instante_simulado": instante_simulado().isoformat(),
+        "no_ar_s": round(time.monotonic() - _estado["inicio"], 1),
         "duracao_s": _estado["duracao"],
         "payloads": len(_estado["finais"]),
     }
@@ -177,7 +220,9 @@ def main() -> None:
 
     _estado["duracao"] = args.duracao
     carregar(args.payloads.expanduser(), args.config.expanduser())
-    print(f"progressao de 0 a 100% em {args.duracao:.0f}s")
+    ciclo, fracao = fase_atual()
+    print(f"ciclo de 0 a 100% em {args.duracao:.0f}s, reiniciando em seguida")
+    print(f"entrando no ciclo {ciclo} em {fracao:.2%} ({instante_simulado():%d/%m %H:%M})")
 
     uvicorn.run(app, host="127.0.0.1", port=args.porta, log_level="warning")
 

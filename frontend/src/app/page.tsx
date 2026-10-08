@@ -141,7 +141,7 @@ export default function Painel() {
         <Moldura
           titulo="TOTALIZAÇÃO"
           origem="oficial"
-          altura={86}
+          altura={92}
           raios={false}
           acoes={
               resultado ? (
@@ -164,7 +164,7 @@ export default function Painel() {
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
-            altura={224}
+            altura={206}
             raios={false}
             /* O horário do registro fica junto do selo de origem, não na barra
                de status: ele qualifica o dado deste painel. Numa tela que se
@@ -370,26 +370,33 @@ function FaixaTotalizacao({
         <Kpi rotulo="NULOS" valor={dados.votos.nulos} />
       </dl>
 
-      <div className="flex w-[250px] shrink-0 flex-col items-center">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-[29px] font-bold leading-none text-[var(--verde-claro)]">
-            {percentual(dados.secoes.percentual)}
+      {/* Grupo central deitado, não empilhado.
+          Empilhado, percentual + barra + contagem somavam ~54px num corpo de
+          59px e a borda do cabeçalho raspava no número. Lado a lado a mesma
+          informação ocupa a altura de uma linha só. */}
+      <div className="flex shrink-0 items-center gap-3">
+        <span className="font-mono text-[32px] font-bold leading-none text-[var(--verde-claro)]">
+          {percentual(dados.secoes.percentual)}
+        </span>
+        {dados.final && (
+          <span className="self-start bg-[var(--verde)] px-1 py-px text-[9px] font-bold text-black">
+            FINAL
           </span>
-          {dados.final && (
-            <span className="bg-[var(--verde)] px-1 py-px text-[9px] font-bold text-black">
-              FINAL
-            </span>
-          )}
+        )}
+        <div className="w-[170px]">
+          <p className="text-[9px] tracking-[0.12em] text-[var(--texto-fraco)]">
+            SEÇÕES TOTALIZADAS
+          </p>
+          <div className="mt-1 h-1.5 w-full overflow-hidden bg-[#0c140f]">
+            <div
+              className="h-full bg-[var(--verde-claro)] transition-[width] duration-700"
+              style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
+            />
+          </div>
+          <p className="mt-1 font-mono text-[9px] leading-none text-[var(--texto-fraco)]">
+            {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)}
+          </p>
         </div>
-        <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-[#0c140f]">
-          <div
-            className="h-full bg-[var(--verde-claro)] transition-[width] duration-700"
-            style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
-          />
-        </div>
-        <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
-          {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)} seções
-        </p>
       </div>
 
       <dl className="flex min-w-0 flex-1 justify-end gap-7">

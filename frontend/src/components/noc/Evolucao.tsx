@@ -53,14 +53,38 @@ export function Evolucao({
     return () => obs.disconnect();
   }, []);
 
+  /**
+   * Apenas a apuração em curso.
+   *
+   * Uma apuração não retrocede: o percentual totalizado só cresce. Se ele cai
+   * entre dois pontos, o que vem depois é outra apuração — no ambiente de
+   * ensaio, que é cíclico, o começo de um ciclo novo. Sem este corte as duas
+   * séries entrariam no mesmo gráfico e a curva viraria dente de serra.
+   *
+   * Vale também para o dado oficial, onde a condição nunca deve ocorrer: se
+   * ocorrer, é sinal de retificação na origem e desenhar as duas metades juntas
+   * seria pior do que mostrar só a mais recente.
+   */
+  const emCurso = useMemo(() => {
+    let inicio = 0;
+    for (let i = 1; i < pontos.length; i++) {
+      if (Number(pontos[i].percentual_totalizado) < Number(pontos[i - 1].percentual_totalizado)) {
+        inicio = i;
+      }
+    }
+    return inicio === 0 ? pontos : pontos.slice(inicio);
+  }, [pontos]);
+
   const instantes = useMemo(
-    () => new Set(pontos.filter((p) => p.totalizado_em).map((p) => p.totalizado_em)).size,
-    [pontos],
+    () =>
+      new Set(emCurso.filter((p) => p.totalizado_em).map((p) => p.totalizado_em))
+        .size,
+    [emCurso],
   );
 
   const series: Serie[] = useMemo(() => {
     const porNumero = new Map<string, { t: Date; pct: number }[]>();
-    for (const p of pontos) {
+    for (const p of emCurso) {
       if (!p.totalizado_em || p.votos_validos <= 0) continue;
       const t = new Date(p.totalizado_em);
       for (const [numero, votos] of Object.entries(p.por_candidato)) {
@@ -78,7 +102,7 @@ export function Evolucao({
         pontos: l.sort((a, b) => a.t.getTime() - b.t.getTime()),
       }))
       .sort((a, b) => Number(a.numero) - Number(b.numero));
-  }, [pontos]);
+  }, [emCurso]);
 
   useEffect(() => {
     const svg = d3.select(svgRef.current);
