@@ -4,6 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarcaDeHorario } from "./MarcaDeHorario";
 
 /**
+ * Os horários aqui estão no formato que a API publica de fato — ISO com
+ * deslocamento `-03:00` explícito, como em
+ * `"totalizado_em":"2026-10-05T12:51:05-03:00"`. O backend atribui
+ * `America/Sao_Paulo` ao horário de Brasília que o TSE manda em `dt`/`ht`,
+ * guarda com fuso e serializa com o deslocamento. Escrever os literais assim
+ * deixa o valor esperado visível na própria entrada.
+ */
+
+/**
  * Os três trechos do selo, lidos pela estrutura: rótulo, horário e idade.
  *
  * `idade` vem `undefined` quando o componente decide não publicar a medida —
@@ -38,11 +47,11 @@ afterEach(() => {
 
 describe("MarcaDeHorario — data", () => {
   it("mostra só a hora quando o registro é do dia corrente", () => {
-    vi.setSystemTime(new Date("2026-10-08T15:00:00Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:00:00-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T14:59:30Z"
+        totalizadoEm="2026-10-08T11:59:30-03:00"
         intervaloEsperadoS={30}
       />,
     );
@@ -56,11 +65,15 @@ describe("MarcaDeHorario — data", () => {
   it("mostra data e hora quando o registro é de outro dia", () => {
     // Caso real: o 1º turno foi totalizado dias antes. Só "11:59:30" num painel
     // que repinta sozinho se leria como "hoje às 11:59".
-    vi.setSystemTime(new Date("2026-10-11T15:00:00Z"));
+    //
+    // A virada do dia é decidida com `toDateString()`, que é o relógio local do
+    // navegador — não Brasília. É por isso que o fuso da suíte é fixado em
+    // `America/Sao_Paulo`: fora dele este teste mede outra coisa.
+    vi.setSystemTime(new Date("2026-10-11T12:00:00-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T14:59:30Z"
+        totalizadoEm="2026-10-08T11:59:30-03:00"
         intervaloEsperadoS={30}
         final
       />,
@@ -76,11 +89,11 @@ describe("MarcaDeHorario — idade", () => {
     // apuração simulada, e não têm relação com o relógio de agora. A idade
     // simplesmente não existe — aparar para "0s" afirmaria dado fresco num
     // ensaio que pode estar parado há horas.
-    vi.setSystemTime(new Date("2026-10-08T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-10-08T09:00:00-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-25T23:30:05Z"
+        totalizadoEm="2026-10-25T20:30:05-03:00"
         intervaloEsperadoS={30}
       />,
     );
@@ -94,7 +107,7 @@ describe("MarcaDeHorario — idade", () => {
   });
 
   it("não publica idade quando não há horário de totalização", () => {
-    vi.setSystemTime(new Date("2026-10-08T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-10-08T09:00:00-03:00"));
 
     render(<MarcaDeHorario totalizadoEm={null} intervaloEsperadoS={30} />);
 
@@ -105,11 +118,11 @@ describe("MarcaDeHorario — idade", () => {
   });
 
   it("escreve a idade em minutos e em horas conforme cresce", () => {
-    vi.setSystemTime(new Date("2026-10-08T15:00:00Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:00:00-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T12:34:00Z"
+        totalizadoEm="2026-10-08T09:34:00-03:00"
         intervaloEsperadoS={30}
         final
       />,
@@ -123,11 +136,11 @@ describe("MarcaDeHorario — idade", () => {
 describe("MarcaDeHorario — alerta de dado velho", () => {
   it("alerta quando a idade passa de três vezes a cadência esperada", () => {
     // Cadência de 30s ⇒ limiar de 90s. 91s está acima.
-    vi.setSystemTime(new Date("2026-10-08T15:01:31Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:01:31-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T15:00:00Z"
+        totalizadoEm="2026-10-08T12:00:00-03:00"
         intervaloEsperadoS={30}
       />,
     );
@@ -142,11 +155,11 @@ describe("MarcaDeHorario — alerta de dado velho", () => {
   it("não alerta exatamente no limiar", () => {
     // 90s não é "maior que 90s". O limiar é derivado da cadência configurada,
     // e a comparação é estrita.
-    vi.setSystemTime(new Date("2026-10-08T15:01:30Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:01:30-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T15:00:00Z"
+        totalizadoEm="2026-10-08T12:00:00-03:00"
         intervaloEsperadoS={30}
       />,
     );
@@ -160,11 +173,11 @@ describe("MarcaDeHorario — alerta de dado velho", () => {
 
   it("acompanha a cadência configurada, sem limiar cravado", () => {
     // Cadência de 120s ⇒ limiar de 360s. Os mesmos 91s de antes não alertam.
-    vi.setSystemTime(new Date("2026-10-08T15:01:31Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:01:31-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-08T15:00:00Z"
+        totalizadoEm="2026-10-08T12:00:00-03:00"
         intervaloEsperadoS={120}
       />,
     );
@@ -176,11 +189,11 @@ describe("MarcaDeHorario — alerta de dado velho", () => {
     // Num pleito concluído o último registro é legitimamente antigo, e fica
     // mais antigo a cada dia. Pintar isso de amarelo faria do estado normal um
     // alarme permanente.
-    vi.setSystemTime(new Date("2026-10-08T15:00:00Z"));
+    vi.setSystemTime(new Date("2026-10-08T12:00:00-03:00"));
 
     render(
       <MarcaDeHorario
-        totalizadoEm="2026-10-05T15:00:00Z"
+        totalizadoEm="2026-10-05T12:00:00-03:00"
         intervaloEsperadoS={30}
         final
       />,

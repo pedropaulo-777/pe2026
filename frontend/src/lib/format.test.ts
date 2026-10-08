@@ -70,6 +70,15 @@ describe("horario", () => {
     expect(comFuso("America/Sao_Paulo", () => horario(iso))).toBe("20:30:05");
   });
 
+  it("aceita o formato que a API publica, com deslocamento -03:00", () => {
+    // Formato real do wire, conferido na API: o backend atribui
+    // America/Sao_Paulo ao horário de Brasília que o TSE manda em dt/ht e
+    // serializa com o deslocamento explícito.
+    const daApi = "2026-10-05T12:51:05-03:00";
+    expect(comFuso("UTC", () => horario(daApi))).toBe("12:51:05");
+    expect(comFuso("Asia/Tokyo", () => horario(daApi))).toBe("12:51:05");
+  });
+
   it("mostra travessão quando não há horário", () => {
     expect(horario(null)).toBe("—");
     expect(horario(undefined)).toBe("—");
@@ -87,6 +96,12 @@ describe("dataHora", () => {
     expect(comFuso("America/Sao_Paulo", () => dataHora(iso))).toBe(
       "25/10, 20:30:05",
     );
+  });
+
+  it("aceita o formato que a API publica, com deslocamento -03:00", () => {
+    const daApi = "2026-10-05T12:51:05-03:00";
+    expect(comFuso("UTC", () => dataHora(daApi))).toBe("05/10, 12:51:05");
+    expect(comFuso("Asia/Tokyo", () => dataHora(daApi))).toBe("05/10, 12:51:05");
   });
 
   it("mostra travessão quando não há horário", () => {
