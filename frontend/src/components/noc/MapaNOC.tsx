@@ -7,6 +7,7 @@ import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import type { Geo } from "../mapa-tipos";
 import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
+import { CamadaDeVoos, useVoosDeVotos } from "./VooDeVotos";
 
 type Pulso = { id: number; x: number; y: number; cor: string };
 
@@ -96,6 +97,9 @@ export function MapaNOC({
     return () => clearTimeout(t);
   }, [ufs, centros]);
 
+  // Votos de cada bloco voando do estado para o candidato que os recebeu.
+  const voos = useVoosDeVotos(ufs, centros, dim.w, dim.h);
+
   const destacada = sobre ?? selecionada;
   const resumo = destacada ? ufs.get(destacada) : null;
 
@@ -165,6 +169,8 @@ export function MapaNOC({
             filter="url(#brilho)"
           />
         ))}
+
+        <CamadaDeVoos voos={voos} />
 
         {caminhos.map((c) => (
           <text

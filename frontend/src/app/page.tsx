@@ -6,7 +6,7 @@ import type { Geo } from "@/components/mapa-tipos";
 import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { useNacional } from "@/hooks/useNacional";
-import { BandeiraBrasil } from "@/components/noc/BandeiraBrasil";
+import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
 import { PlacarCentral } from "@/components/noc/PlacarCentral";
@@ -39,12 +39,6 @@ export default function Painel() {
       .then(setGeo)
       .catch(() => undefined);
   }, []);
-
-  const lider = resultado?.derivado.lider_numero ?? null;
-  const margem = useMemo(() => {
-    if (!resultado?.derivado.diferenca_percentual) return 0;
-    return Math.abs(Number(resultado.derivado.diferenca_percentual));
-  }, [resultado]);
 
   const alternarUf = (s: string) =>
     setSelecionada((atual) => (atual === s ? null : s));
@@ -219,8 +213,16 @@ export default function Painel() {
 
         {/* Coluna direita */}
         <div className="col-span-2 flex min-h-0 flex-col gap-2">
-          <Moldura titulo="ÍNDICE VISUAL" origem="analise" corpoClassName="p-1">
-            <BandeiraBrasil liderNumero={lider} margemPontos={margem} />
+          <Moldura
+            titulo="VELOCIDADE DA APURAÇÃO"
+            origem="calculo"
+            altura={252}
+          >
+            {resultado ? (
+              <Velocidade dados={resultado} />
+            ) : (
+              <Esperando texto="sem dado" />
+            )}
           </Moldura>
 
           <Moldura

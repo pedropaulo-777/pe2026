@@ -88,6 +88,14 @@ export type ResumoUf = {
   lider_votos: number | null;
   lider_percentual: string | null;
   diferenca_para_segundo: number | null;
+  /**
+   * Votos por número de candidato nesta UF.
+   *
+   * Permite saber a quem os votos de um bloco foram, e não apenas quem lidera
+   * o acumulado — um estado pode ser liderado por um candidato e, naquele
+   * bloco, ter entregado mais votos ao outro.
+   */
+  por_candidato: Record<string, number>;
 };
 
 export type StatusColeta = {

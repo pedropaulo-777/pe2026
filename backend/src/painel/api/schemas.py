@@ -112,6 +112,12 @@ class ResumoUf(_Base):
     lider_votos: int | None
     lider_percentual: Decimal | None
     diferenca_para_segundo: int | None
+    #: Votos por numero de candidato nesta UF.
+    #:
+    #: Necessario para que a tela saiba a quem os votos de um bloco foram, e
+    #: nao apenas quem lidera o acumulado. Sem isso, qualquer animacao de
+    #: direcao estaria afirmando algo que o dado nao sustenta.
+    por_candidato: dict[str, int]
 
 
 class StatusColeta(_Base):

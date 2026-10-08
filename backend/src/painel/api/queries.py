@@ -259,6 +259,7 @@ def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.Resum
                 diferenca_para_segundo=(
                     lider.votos - segundo.votos if lider and segundo else None
                 ),
+                por_candidato={c.numero: c.votos for c in lista},
             )
         )
     return resumos
