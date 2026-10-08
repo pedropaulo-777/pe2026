@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { AMBIENTES, type Ambiente } from "@/lib/api";
 import type { Geo } from "@/components/mapa-tipos";
@@ -16,11 +15,6 @@ import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { SeletorTema } from "@/components/noc/SeletorTema";
 import { Evolucao } from "@/components/noc/Evolucao";
 
-const MapaNOC3D = dynamic(
-  () => import("@/components/noc/MapaNOC3D").then((m) => m.MapaNOC3D),
-  { ssr: false, loading: () => <Esperando texto="iniciando render 3D" /> },
-);
-
 function Esperando({ texto }: { texto: string }) {
   return (
     <div className="flex h-full items-center justify-center">
@@ -33,7 +27,6 @@ function Esperando({ texto }: { texto: string }) {
 
 export default function Painel() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
-  const [modo, setModo] = useState<"2d" | "3d">("2d");
   const [geo, setGeo] = useState<Geo | null>(null);
   const [selecionada, setSelecionada] = useState<string | null>(null);
 
@@ -195,37 +188,11 @@ export default function Painel() {
             origem="oficial"
             className="min-w-0 flex-1"
             corpoClassName="relative"
-            acoes={
-              <div className="flex overflow-hidden border border-[var(--borda)]">
-                {(["2d", "3d"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setModo(m)}
-                    aria-pressed={modo === m}
-                    className={`px-2 py-0.5 font-mono text-[10px] ${
-                      modo === m
-                        ? "bg-[var(--azul)] text-black"
-                        : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
-                    }`}
-                  >
-                    {m.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            }
           >
             {!geo ? (
               <Esperando texto="carregando malha do ibge" />
-            ) : modo === "2d" ? (
-              <MapaNOC
-                geo={geo}
-                ufs={ufs}
-                selecionada={selecionada}
-                onSelecionar={alternarUf}
-              />
             ) : (
-              <MapaNOC3D
+              <MapaNOC
                 geo={geo}
                 ufs={ufs}
                 selecionada={selecionada}

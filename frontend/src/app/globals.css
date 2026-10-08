@@ -177,16 +177,35 @@ body {
   --amarelo: #8a6d00;
   --verde: #00662a;
   --verde-claro: #00803a;
-  --texto: #0d2430;
-  --texto-fraco: #4d6b7a;
+  --texto: #07161e;
+  --texto-fraco: #3b5a69;
   --cartao-interno: rgba(255, 255, 255, 0.82);
   --aviso-fundo: #fff3bf;
   --aviso-borda: #c9a227;
   --aviso-texto: #6b5300;
 }
 
+/*
+ * No tema claro os paineis sao OPACOS e sem desfoque.
+ *
+ * Com fundo translucido mais `backdrop-filter: blur`, o texto pequeno e
+ * renderizado sobre uma camada desfocada e sai esgarcado -- o efeito que
+ * passa por "fonte falhada". Em fundo escuro o problema some porque o
+ * contraste e alto; em fundo claro ele fica evidente.
+ */
 :root[data-tema="claro"] .moldura {
-  background: rgba(255, 255, 255, 0.86);
+  background: #ffffff;
+  backdrop-filter: none;
+}
+
+/* Os feixes de fundo nao passam por tras de texto no tema claro. */
+:root[data-tema="claro"] .varredura::after {
+  display: none;
+}
+
+/* Sombras de texto pensadas para fundo escuro sujam o claro. */
+:root[data-tema="claro"] * {
+  text-shadow: none !important;
 }
 
 :root[data-tema="claro"] .grade-noc {

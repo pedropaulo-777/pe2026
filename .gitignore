@@ -10,3 +10,6 @@ venv/
 node_modules/
 .next/
 *.log
+
+# Material de referencia clonado, nao faz parte do projeto
+vendor/
