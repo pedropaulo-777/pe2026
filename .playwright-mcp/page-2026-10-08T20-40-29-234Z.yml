@@ -1,0 +1,369 @@
+- generic [ref=f1e1]:
+  - generic [ref=f1e94] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=f1e95]
+    - generic [ref=f1e99]:
+      - button "Open issues overlay" [ref=f1e100]:
+        - generic [ref=f1e101]:
+          - generic [aria-hidden] [ref=f1e102]: "1"
+          - generic [ref=f1e103]: "2"
+        - generic [ref=f1e104]:
+          - text: Issue
+          - generic [aria-hidden] [ref=f1e105]: s
+      - button "Collapse issues badge" [ref=f1e106]
+  - main [ref=f1e109]:
+    - generic [ref=f1e110]:
+      - generic [ref=f1e111]:
+        - heading "PAINEL ELEITORAL" [level=1] [ref=f1e112]
+        - generic [ref=f1e113]: TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+      - generic [ref=f1e114]:
+        - generic [ref=f1e115]: TEMPO REAL
+        - generic [ref=f1e117]: COLETA ATIVA
+        - generic "Horário de totalização do registro mais recente publicado pelo TSE, em qualquer abrangência. Não é o horário da última atualização da tela." [ref=f1e119]: ÚLTIMO REGISTRO TSE 14/11, 21:02:47
+        - generic [ref=f1e120]: SNAPSHOTS 28.875
+        - group "Tema do painel" [ref=f1e121]:
+          - button "ESCURO" [pressed] [ref=f1e122]
+          - button "CLARO" [ref=f1e123]
+        - generic [ref=f1e124]:
+          - button "1º TURNO" [ref=f1e125]
+          - button "2º TURNO" [ref=f1e126]
+          - button "SIMULADO" [active] [pressed] [ref=f1e127]
+    - generic [ref=f1e128]: AMBIENTE SIMULADO — DADO SINTÉTICO DE ENSAIO, NÃO É RESULTADO OFICIAL
+    - generic [ref=f1e129]:
+      - generic [ref=f1e130]:
+        - generic [ref=f1e131]:
+          - heading "TOTALIZAÇÃO" [level=2] [ref=f1e132]
+          - generic [ref=f1e134]:
+            - generic "Horário que o TSE atribuiu ao último registro recebido (totalização na origem). Não é o horário em que a tela atualizou." [ref=f1e135]:
+              - generic [ref=f1e136]: REGISTRO TSE
+              - generic [ref=f1e137]: 14/11, 21:02:44
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e138]: DADO OFICIAL
+        - generic [ref=f1e140]:
+          - generic [ref=f1e141]:
+            - generic [ref=f1e142]:
+              - term [ref=f1e143]: VOTOS VÁLIDOS
+              - definition [ref=f1e144]: 80.444.521
+            - generic [ref=f1e145]:
+              - term [ref=f1e146]: BRANCOS
+              - definition [ref=f1e147]: 1.551.428
+            - generic [ref=f1e148]:
+              - term [ref=f1e149]: NULOS
+              - definition [ref=f1e150]: 2.477.546
+          - generic [ref=f1e151]:
+            - generic [ref=f1e152]: 67,43%
+            - generic [ref=f1e153]:
+              - paragraph [ref=f1e154]: SEÇÕES TOTALIZADAS
+              - paragraph [ref=f1e157]: 336.643 / 499.248
+          - generic [ref=f1e158]:
+            - generic [ref=f1e159]:
+              - term [ref=f1e160]: APTOS
+              - definition [ref=f1e161]: 107.042.092
+            - generic [ref=f1e162]:
+              - term [ref=f1e163]: COMPARECIMENTO
+              - definition [ref=f1e164]: 84.473.496
+            - generic [ref=f1e165]:
+              - term [ref=f1e166]: ABSTENÇÃO
+              - definition [ref=f1e167]: 22.568.596
+      - generic [ref=f1e169]:
+        - generic [ref=f1e170]:
+          - heading "APURAÇÃO · PRESIDENTE DA REPÚBLICA" [level=2] [ref=f1e171]
+          - generic [ref=f1e173]:
+            - generic "Horário que o TSE atribuiu ao último registro recebido (totalização na origem). Não é o horário em que a tela atualizou." [ref=f1e174]:
+              - generic [ref=f1e175]: REGISTRO TSE
+              - generic [ref=f1e176]: 14/11, 21:02:44
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e177]: DADO OFICIAL
+        - generic [ref=f1e179]:
+          - generic [ref=f1e184]:
+            - generic [ref=f1e185]:
+              - generic [ref=f1e186]:
+                - img "LULA" [ref=f1e187]
+                - generic [ref=f1e188]: "13"
+              - generic [ref=f1e189]:
+                - heading "LULA" [level=3] [ref=f1e190]
+                - paragraph [ref=f1e191]:
+                  - generic [ref=f1e192]: PT
+                  - generic [ref=f1e193]: 2º turno
+            - generic [ref=f1e194]:
+              - generic [ref=f1e195]:
+                - paragraph [ref=f1e196]: 45,16%
+                - paragraph [ref=f1e197]: DOS VOTOS VÁLIDOS
+                - paragraph [ref=f1e198]: 36.330.972
+                - paragraph [ref=f1e199]: VOTOS
+              - generic [ref=f1e200]:
+                - generic "Derivado por aritmética a partir dos números oficiais." [ref=f1e201]: CÁLCULO
+                - paragraph [ref=f1e202]: "46.960"
+                - paragraph [ref=f1e203]: 0,06 p.p.
+              - generic [ref=f1e204]:
+                - paragraph [ref=f1e205]: 45,10%
+                - paragraph [ref=f1e206]: DOS VOTOS VÁLIDOS
+                - paragraph [ref=f1e207]: 36.284.012
+                - paragraph [ref=f1e208]: VOTOS
+            - generic [ref=f1e209]:
+              - generic [ref=f1e210]:
+                - img "FLÁVIO BOLSONARO" [ref=f1e211]
+                - generic [ref=f1e212]: "22"
+              - generic [ref=f1e213]:
+                - heading "FLÁVIO BOLSONARO" [level=3] [ref=f1e214]
+                - paragraph [ref=f1e215]:
+                  - generic [ref=f1e216]: PL
+                  - generic [ref=f1e217]: 2º turno
+          - generic [aria-hidden]:
+            - generic: 50%
+      - generic [ref=f1e218]:
+        - generic [ref=f1e219]:
+          - generic [ref=f1e220]:
+            - generic [ref=f1e221]:
+              - heading "EVOLUÇÃO PERCENTUAL" [level=2] [ref=f1e222]
+              - generic "Derivado por aritmética a partir dos números oficiais." [ref=f1e225]: CÁLCULO
+            - generic [ref=f1e227]:
+              - img [ref=f1e228]:
+                - generic [ref=f1e229]:
+                  - generic [ref=f1e230]: 07 PM
+                  - generic [ref=f1e232]: 07:30
+                  - generic [ref=f1e234]: 08 PM
+                  - generic [ref=f1e236]: 08:30
+                  - generic [ref=f1e238]: 09 PM
+                - generic [ref=f1e240]:
+                  - generic [ref=f1e242]: 40,0%
+                  - generic [ref=f1e244]: 42,0%
+                  - generic [ref=f1e246]: 44,0%
+                  - generic [ref=f1e248]: 46,0%
+                  - generic [ref=f1e250]: 48,0%
+                - generic [ref=f1e252]: eixo recortado — não começa em zero
+                - generic [ref=f1e255]: "13"
+                - generic [ref=f1e258]: "22"
+              - paragraph [ref=f1e259]: "eixo: horário de totalização do TSE (17:00:17 → 21:02:44)"
+          - generic [ref=f1e260]:
+            - generic [ref=f1e261]:
+              - generic [ref=f1e262]:
+                - heading "FLUXO DE COLETA" [level=2] [ref=f1e263]
+                - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e266]: DADO OFICIAL
+              - generic [ref=f1e268]:
+                - generic [ref=f1e269]:
+                  - generic [ref=f1e270]: unchanged 546
+                  - generic [ref=f1e271]: changed 15.821
+                - generic [ref=f1e272]:
+                  - generic [ref=f1e273]:
+                    - generic [ref=f1e274]: 17:40:25
+                    - generic [ref=f1e275]: snapshot 1 gravado
+                  - generic [ref=f1e276]:
+                    - generic [ref=f1e277]: 17:40:28
+                    - generic [ref=f1e278]: snapshot 28859 gravado
+            - generic [ref=f1e279]:
+              - generic [ref=f1e280]:
+                - heading "VELOCIDADE DA APURAÇÃO" [level=2] [ref=f1e281]
+                - generic "Derivado por aritmética a partir dos números oficiais." [ref=f1e284]: CÁLCULO
+              - generic [ref=f1e286]:
+                - generic [ref=f1e287]:
+                  - paragraph [ref=f1e288]: SEÇÕES POR MINUTO
+                  - paragraph [ref=f1e289]: —
+                  - paragraph [ref=f1e290]: aguardando duas leituras
+                - generic [ref=f1e291]:
+                  - paragraph [ref=f1e292]: VOTOS POR MINUTO
+                  - paragraph [ref=f1e293]: —
+                  - paragraph [ref=f1e294]: média das últimas leituras
+                - generic [ref=f1e295]:
+                  - paragraph [ref=f1e296]: VOTOS RESTANTES
+                  - paragraph [ref=f1e297]: 38.856.240
+                  - paragraph [ref=f1e298]: extrapolação pela média por seção
+                - paragraph [ref=f1e299]: Taxas medidas pelo horário de totalização do TSE, em janela curta. Não são projeção de resultado nem estimativa de horário de encerramento.
+        - img "Mapa de monitoramento da apuração por estado" [ref=f1e303]:
+          - generic [ref=f1e304] [cursor=pointer]
+          - generic [ref=f1e305] [cursor=pointer]
+          - generic [ref=f1e306] [cursor=pointer]
+          - generic [ref=f1e307] [cursor=pointer]
+          - generic [ref=f1e308] [cursor=pointer]
+          - generic [ref=f1e309] [cursor=pointer]
+          - generic [ref=f1e310] [cursor=pointer]
+          - generic [ref=f1e311] [cursor=pointer]
+          - generic [ref=f1e312] [cursor=pointer]
+          - generic [ref=f1e313] [cursor=pointer]
+          - generic [ref=f1e314] [cursor=pointer]
+          - generic [ref=f1e315] [cursor=pointer]
+          - generic [ref=f1e316] [cursor=pointer]
+          - generic [ref=f1e317] [cursor=pointer]
+          - generic [ref=f1e318] [cursor=pointer]
+          - generic [ref=f1e319] [cursor=pointer]
+          - generic [ref=f1e320] [cursor=pointer]
+          - generic [ref=f1e321] [cursor=pointer]
+          - generic [ref=f1e322] [cursor=pointer]
+          - generic [ref=f1e323] [cursor=pointer]
+          - generic [ref=f1e324] [cursor=pointer]
+          - generic [ref=f1e325] [cursor=pointer]
+          - generic [ref=f1e326] [cursor=pointer]
+          - generic [ref=f1e327] [cursor=pointer]
+          - generic [ref=f1e328] [cursor=pointer]
+          - generic [ref=f1e329] [cursor=pointer]
+          - generic [ref=f1e330] [cursor=pointer]
+          - generic: RO
+          - generic: AC
+          - generic: AM
+          - generic: RR
+          - generic: PA
+          - generic: AP
+          - generic: TO
+          - generic: MA
+          - generic: PI
+          - generic: CE
+          - generic: RN
+          - generic: PB
+          - generic: PE
+          - generic: AL
+          - generic: SE
+          - generic: BA
+          - generic: MG
+          - generic: ES
+          - generic: RJ
+          - generic: SP
+          - generic: PR
+          - generic: SC
+          - generic: RS
+          - generic: MS
+          - generic: MT
+          - generic: GO
+          - generic: DF
+        - generic [ref=f1e332]:
+          - generic [ref=f1e333]:
+            - heading "ESTADOS" [level=2] [ref=f1e334]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f1e337]: DADO OFICIAL
+          - list [ref=f1e339]:
+            - listitem [ref=f1e340]:
+              - button "SP 54,01% 76,00%" [ref=f1e341]:
+                - generic [ref=f1e342]: SP
+                - generic [ref=f1e344]: 54,01%
+                - generic [ref=f1e345]: 76,00%
+            - listitem [ref=f1e346]:
+              - button "MG 50,17% 47,88%" [ref=f1e347]:
+                - generic [ref=f1e348]: MG
+                - generic [ref=f1e350]: 50,17%
+                - generic [ref=f1e351]: 47,88%
+            - listitem [ref=f1e352]:
+              - button "BA 66,17% 64,06%" [ref=f1e353]:
+                - generic [ref=f1e354]: BA
+                - generic [ref=f1e356]: 66,17%
+                - generic [ref=f1e357]: 64,06%
+            - listitem [ref=f1e358]:
+              - button "RS 56,80% 83,39%" [ref=f1e359]:
+                - generic [ref=f1e360]: RS
+                - generic [ref=f1e362]: 56,80%
+                - generic [ref=f1e363]: 83,39%
+            - listitem [ref=f1e364]:
+              - button "PR 57,80% 73,97%" [ref=f1e365]:
+                - generic [ref=f1e366]: PR
+                - generic [ref=f1e368]: 57,80%
+                - generic [ref=f1e369]: 73,97%
+            - listitem [ref=f1e370]:
+              - button "RJ 55,14% 47,75%" [ref=f1e371]:
+                - generic [ref=f1e372]: RJ
+                - generic [ref=f1e374]: 55,14%
+                - generic [ref=f1e375]: 47,75%
+            - listitem [ref=f1e376]:
+              - button "PA 49,91% 87,00%" [ref=f1e377]:
+                - generic [ref=f1e378]: PA
+                - generic [ref=f1e380]: 49,91%
+                - generic [ref=f1e381]: 87,00%
+            - listitem [ref=f1e382]:
+              - button "GO 54,86% 80,93%" [ref=f1e383]:
+                - generic [ref=f1e384]: GO
+                - generic [ref=f1e386]: 54,86%
+                - generic [ref=f1e387]: 80,93%
+            - listitem [ref=f1e388]:
+              - button "CE 63,29% 53,27%" [ref=f1e389]:
+                - generic [ref=f1e390]: CE
+                - generic [ref=f1e392]: 63,29%
+                - generic [ref=f1e393]: 53,27%
+            - listitem [ref=f1e394]:
+              - button "PE 63,26% 48,42%" [ref=f1e395]:
+                - generic [ref=f1e396]: PE
+                - generic [ref=f1e398]: 63,26%
+                - generic [ref=f1e399]: 48,42%
+            - listitem [ref=f1e400]:
+              - button "SC 68,43% 55,14%" [ref=f1e401]:
+                - generic [ref=f1e402]: SC
+                - generic [ref=f1e404]: 68,43%
+                - generic [ref=f1e405]: 55,14%
+            - listitem [ref=f1e406]:
+              - button "MA 63,99% 57,33%" [ref=f1e407]:
+                - generic [ref=f1e408]: MA
+                - generic [ref=f1e410]: 63,99%
+                - generic [ref=f1e411]: 57,33%
+            - listitem [ref=f1e412]:
+              - button "PI 70,99% 86,08%" [ref=f1e413]:
+                - generic [ref=f1e414]: PI
+                - generic [ref=f1e416]: 70,99%
+                - generic [ref=f1e417]: 86,08%
+            - listitem [ref=f1e418]:
+              - button "ES 56,52% 79,58%" [ref=f1e419]:
+                - generic [ref=f1e420]: ES
+                - generic [ref=f1e422]: 56,52%
+                - generic [ref=f1e423]: 79,58%
+            - listitem [ref=f1e424]:
+              - button "PB 60,87% 70,14%" [ref=f1e425]:
+                - generic [ref=f1e426]: PB
+                - generic [ref=f1e428]: 60,87%
+                - generic [ref=f1e429]: 70,14%
+            - listitem [ref=f1e430]:
+              - button "MT 63,11% 80,93%" [ref=f1e431]:
+                - generic [ref=f1e432]: MT
+                - generic [ref=f1e434]: 63,11%
+                - generic [ref=f1e435]: 80,93%
+            - listitem [ref=f1e436]:
+              - button "AM 48,23% 67,43%" [ref=f1e437]:
+                - generic [ref=f1e438]: AM
+                - generic [ref=f1e440]: 48,23%
+                - generic [ref=f1e441]: 67,43%
+            - listitem [ref=f1e442]:
+              - button "DF 50,28% 81,59%" [ref=f1e443]:
+                - generic [ref=f1e444]: DF
+                - generic [ref=f1e446]: 50,28%
+                - generic [ref=f1e447]: 81,59%
+            - listitem [ref=f1e448]:
+              - button "AL 53,66% 70,13%" [ref=f1e449]:
+                - generic [ref=f1e450]: AL
+                - generic [ref=f1e452]: 53,66%
+                - generic [ref=f1e453]: 70,13%
+            - listitem [ref=f1e454]:
+              - button "MS 56,84% 75,53%" [ref=f1e455]:
+                - generic [ref=f1e456]: MS
+                - generic [ref=f1e458]: 56,84%
+                - generic [ref=f1e459]: 75,53%
+            - listitem [ref=f1e460]:
+              - button "SE 62,75% 75,33%" [ref=f1e461]:
+                - generic [ref=f1e462]: SE
+                - generic [ref=f1e464]: 62,75%
+                - generic [ref=f1e465]: 75,33%
+            - listitem [ref=f1e466]:
+              - button "RN 58,28% 47,07%" [ref=f1e467]:
+                - generic [ref=f1e468]: RN
+                - generic [ref=f1e470]: 58,28%
+                - generic [ref=f1e471]: 47,07%
+            - listitem [ref=f1e472]:
+              - button "RO 66,51% 77,33%" [ref=f1e473]:
+                - generic [ref=f1e474]: RO
+                - generic [ref=f1e476]: 66,51%
+                - generic [ref=f1e477]: 77,33%
+            - listitem [ref=f1e478]:
+              - button "TO 52,61% 71,97%" [ref=f1e479]:
+                - generic [ref=f1e480]: TO
+                - generic [ref=f1e482]: 52,61%
+                - generic [ref=f1e483]: 71,97%
+            - listitem [ref=f1e484]:
+              - button "RR 71,82% 86,77%" [ref=f1e485]:
+                - generic [ref=f1e486]: RR
+                - generic [ref=f1e488]: 71,82%
+                - generic [ref=f1e489]: 86,77%
+            - listitem [ref=f1e490]:
+              - button "AP 47,45% 57,31%" [ref=f1e491]:
+                - generic [ref=f1e492]: AP
+                - generic [ref=f1e494]: 47,45%
+                - generic [ref=f1e495]: 57,31%
+            - listitem [ref=f1e496]:
+              - button "AC 66,39% 49,21%" [ref=f1e497]:
+                - generic [ref=f1e498]: AC
+                - generic [ref=f1e500]: 66,39%
+                - generic [ref=f1e501]: 49,21%
+            - listitem [ref=f1e502]:
+              - button "ZZ 47,57% 67,95%" [ref=f1e503]:
+                - generic [ref=f1e504]: ZZ
+                - generic [ref=f1e506]: 47,57%
+                - generic [ref=f1e507]: 67,95%
+  - alert [ref=f1e508]

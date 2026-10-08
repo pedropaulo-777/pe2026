@@ -236,21 +236,19 @@ export default function Painel() {
           </div>
         </div>
 
-        {/* Mapa central */}
-        {/* `flex` na célula faz a moldura esticar até a altura da linha. Sem
-            isso a seção fica com altura automática, o corpo `flex-1` colapsa
-            para zero e o canvas do 3D cai no tamanho padrão de 300x150 — o 2D
-            disfarçava o problema porque seu SVG tem altura intrínseca. */}
+        {/* Mapa central, sem moldura.
+            Solto sobre o fundo: o mapa e a peca que o olho procura primeiro, e
+            quadro, titulo e selo em volta dele so competiam com a leitura. Os
+            paineis ao lado mantem moldura, e o contraste entre emoldurado e
+            solto e o que coloca o mapa em primeiro plano.
+            O selo de origem sai daqui, mas nao do painel: totalizacao,
+            apuracao e estados continuam marcados, e o ambiente sintetico tem
+            faixa propria no topo. Nenhuma projecao e exibida no mapa. */}
         <div
-          className={`flex min-h-0 ${larguraMapa ? "shrink-0" : "flex-1"}`}
+          className={`relative flex min-h-0 ${larguraMapa ? "shrink-0" : "flex-1"}`}
           style={larguraMapa ? { width: larguraMapa } : undefined}
         >
-          <Moldura
-            titulo="MONITORAMENTO POR UNIDADE DA FEDERAÇÃO"
-            origem="oficial"
-            className="min-w-0 flex-1"
-            corpoClassName="relative"
-          >
+          <div className="relative min-w-0 flex-1">
             {!geo ? (
               <Esperando texto="carregando malha do ibge" />
             ) : (
@@ -277,7 +275,7 @@ export default function Painel() {
                 </p>
               </div>
             )}
-          </Moldura>
+          </div>
         </div>
 
         {/* Coluna direita — mesmo `flex-1` da esquerda.

@@ -300,6 +300,45 @@ pre {
   opacity: 0;
 }
 
+/*
+ * Movimento reduzido: os voos perdem a viagem, nao a informacao.
+ *
+ * Este bloco zerava a opacidade das tres camadas, e quem tivesse "efeitos de
+ * animacao" desligados no sistema simplesmente nao via os votos de cada
+ * bloco. Nao era preferencia de movimento escondendo movimento: era
+ * preferencia de movimento escondendo DADO -- qual candidato recebeu os votos
+ * de qual estado.
+ *
+ * Aqui o rastro aparece inteiro e parado, mostrando origem e destino de uma
+ * vez, e o pacote fica no estado de origem apenas surgindo e sumindo. Nada
+ * atravessa a tela. Sao trocados somente `animation-name` e o que depende
+ * dele: duracao e atraso continuam vindo do estilo inline, de modo que o
+ * escalonamento entre estados se mantem -- surgir em tempos diferentes nao e
+ * movimento, e sequencia.
+ */
 @media (prefers-reduced-motion: reduce) {
-  .pacote-voo, .rastro-voo, .saida-voo { animation: none !important; opacity: 0 !important; }
+  .rastro-voo {
+    animation-name: rastro-parado !important;
+    stroke-dasharray: none !important;
+  }
+  .pacote-voo {
+    animation-name: pacote-parado !important;
+    offset-distance: 0% !important;
+  }
+  /* O claro de saida e puro enfeite: esse sim pode sumir. */
+  .saida-voo { animation: none !important; opacity: 0 !important; }
+}
+
+@keyframes rastro-parado {
+  0%   { opacity: 0; }
+  18%  { opacity: 0.40; }
+  72%  { opacity: 0.34; }
+  100% { opacity: 0; }
+}
+
+@keyframes pacote-parado {
+  0%   { opacity: 0; }
+  18%  { opacity: 0.70; }
+  72%  { opacity: 0.62; }
+  100% { opacity: 0; }
 }
