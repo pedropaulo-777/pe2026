@@ -19,11 +19,21 @@ export function Moldura({
   className = "",
   corpoClassName = "",
   altura,
+  fundo,
   children,
 }: {
   titulo: string;
   origem?: TipoOrigem;
   acoes?: ReactNode;
+  /**
+   * Camada de fundo do painel inteiro, cabeçalho incluído.
+   *
+   * Entra antes de tudo e sem eventos de ponteiro, de modo que o selo de
+   * origem e o título continuam por cima. Serve para marcar o painel como um
+   * todo — o que `corpoClassName` não alcança, porque o corpo começa abaixo
+   * do cabeçalho.
+   */
+  fundo?: ReactNode;
   varredura?: boolean;
   /** Pulsos de dados percorrendo a borda. Decorativos. */
   raios?: boolean;
@@ -46,6 +56,12 @@ export function Moldura({
         varredura ? "varredura" : ""
       } ${className}`}
     >
+      {fundo && (
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+          {fundo}
+        </div>
+      )}
+
       {raios && <RaiosDeBorda semente={titulo} />}
 
       <header className="relative flex shrink-0 items-center justify-between gap-2 border-b border-[var(--borda)] px-3 py-1.5">

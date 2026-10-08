@@ -238,6 +238,37 @@ const VERDE_ABA = "#2ee57a";
 const VERDE_ABA_BORDA = "#009739";
 
 /**
+ * Fundo verde do painel de apuração, do lado de quem está à frente.
+ *
+ * Vai no painel inteiro, cabeçalho incluído: é por isso que mora aqui e não
+ * dentro do placar — o corpo do painel começa abaixo do cabeçalho, e a faixa
+ * onde ficam o título e o selo de origem ficaria de fora.
+ *
+ * Na prática aparece na faixa do cabeçalho, porque no corpo a corda é opaca e
+ * cobre tudo que estiver atrás. É esse o efeito pedido: o verde contorna o
+ * banner sem invadir o cabo de guerra.
+ *
+ * Mesmo verde da aba e do card, pela mesma razão: sinal da interface, não cor
+ * de candidato. Empate não recebe fundo — não há lado a marcar.
+ */
+export function FundoDoLider({ divisor, vE, vD }: ReturnType<typeof ladosDoCabo>) {
+  if (vE === vD) return null;
+  const lideraEsquerda = vE > vD;
+
+  return (
+    <motion.div
+      className="absolute inset-y-0"
+      style={{
+        [lideraEsquerda ? "left" : "right"]: 0,
+        background: `linear-gradient(${lideraEsquerda ? 90 : 270}deg, ${VERDE_ABA}3d 0%, ${VERDE_ABA}17 50%, transparent 92%)`,
+      }}
+      animate={{ width: `${lideraEsquerda ? divisor : 100 - divisor}%` }}
+      transition={{ type: "spring", stiffness: 55, damping: 18 }}
+    />
+  );
+}
+
+/**
  * Aba de liderança, no topo do cabo de guerra.
  *
  * Fica sobre a metade de quem tem mais votos, escrito "À FRENTE". Existe

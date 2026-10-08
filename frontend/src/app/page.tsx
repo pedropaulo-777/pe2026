@@ -12,6 +12,7 @@ import { Moldura } from "@/components/noc/Moldura";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import {
   AbaDeLideranca,
+  FundoDoLider,
   ladosDoCabo,
   PlacarCentral,
 } from "@/components/noc/PlacarCentral";
@@ -180,6 +181,7 @@ export default function Painel() {
             origem="oficial"
             altura={192}
             raios={false}
+            fundo={resultado ? <FundoDoLider {...ladosDoCabo(resultado)} /> : null}
             /* O horário do registro fica junto do selo de origem, não na barra
                de status: ele qualifica o dado deste painel. Numa tela que se
                atualiza sozinha, "DADO OFICIAL" sem horário deixa implícito que
