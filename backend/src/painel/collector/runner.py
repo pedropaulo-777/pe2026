@@ -132,7 +132,10 @@ async def coletar_uma_vez(
 
 
 async def descobrir_eleicao(
-    fetcher: TseFetcher, source: TseSource, settings: Settings
+    fetcher: TseFetcher,
+    source: TseSource,
+    settings: Settings,
+    turno: int | None = None,
 ) -> int:
     """Resolve o codigo da eleicao a partir do `ele-c.json` do TSE.
 
@@ -164,15 +167,14 @@ async def descobrir_eleicao(
             f"esperado {esperado!r}. Recusando para nao misturar ambientes."
         )
 
-    eleicao = resolver_eleicao(
-        config, source.ciclo, settings.tse_cargo, settings.tse_turno
-    )
+    alvo = settings.tse_turno if turno is None else turno
+    eleicao = resolver_eleicao(config, source.ciclo, settings.tse_cargo, alvo)
     logger.info(
         "eleicao descoberta: %s (ciclo=%s cargo=%s turno=%s)",
         eleicao,
         source.ciclo,
         settings.tse_cargo,
-        settings.tse_turno,
+        alvo,
     )
     return eleicao
 
@@ -194,29 +196,68 @@ async def executar(
     limits = httpx.Limits(max_connections=10, max_keepalive_connections=10)
     async with httpx.AsyncClient(timeout=20.0, limits=limits, http2=False) as client:
         fetcher = TseFetcher(client, max_rps=settings.tse_max_rps)
-        eleicao = await descobrir_eleicao(fetcher, source, settings)
+        turno = settings.turno_alvo()
+        eleicao = await descobrir_eleicao(fetcher, source, settings, turno=turno)
         alvos = montar_alvos(
             source, eleicao, settings.tse_cargo, incluir_ufs=incluir_ufs
         )
 
         logger.info(
-            "collector iniciado: perfil=%s eleicao=%s cargo=%s alvos=%d intervalo=%ss",
+            "collector iniciado: perfil=%s eleicao=%s cargo=%s turno=%s "
+            "alvos=%d intervalo=%ss",
             source.name,
             eleicao,
             settings.tse_cargo,
+            turno,
             len(alvos),
-            settings.tse_poll_interval_s,
+            settings.intervalo_para(turno),
         )
+        if settings.tse_turno2_a_partir_de and turno != 2:
+            logger.info(
+                "virada automatica para o 2o turno marcada para %s",
+                settings.tse_turno2_a_partir_de,
+            )
 
         restantes = ciclos
         while restantes is None or restantes > 0:
+            # Virada verificada a cada ciclo, nao so no arranque: o
+            # collector fica dias no ar antes da apuracao, e exigir
+            # reinicio na hora certa e exatamente o que esta automacao
+            # existe para evitar.
+            desejado = settings.turno_alvo()
+            if desejado != turno:
+                try:
+                    nova = await descobrir_eleicao(
+                        fetcher, source, settings, turno=desejado
+                    )
+                    alvos = montar_alvos(
+                        source, nova, settings.tse_cargo, incluir_ufs=incluir_ufs
+                    )
+                    eleicao, turno = nova, desejado
+                    logger.warning(
+                        "virada de turno: coletando turno=%s eleicao=%s "
+                        "alvos=%d intervalo=%ss",
+                        turno,
+                        eleicao,
+                        len(alvos),
+                        settings.intervalo_para(turno),
+                    )
+                except Exception:
+                    # Seguir no turno atual e melhor que parar: o anterior
+                    # continua valido e a virada e tentada no proximo ciclo.
+                    logger.exception(
+                        "falha ao virar para o turno %s; seguindo no turno %s",
+                        desejado,
+                        turno,
+                    )
+
             contagem = await coletar_uma_vez(fetcher, alvos, settings)
             logger.info("ciclo concluido: %s", contagem)
             if restantes is not None:
                 restantes -= 1
                 if restantes == 0:
                     break
-            await asyncio.sleep(settings.tse_poll_interval_s)
+            await asyncio.sleep(settings.intervalo_para(turno))
 
 
 def main() -> None:

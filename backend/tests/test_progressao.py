@@ -146,35 +146,57 @@ class TestHorarios:
         assert gerado == original
 
 
-class TestViesRegional:
-    """O vies e o que faz os percentuais se moverem ao longo do ensaio.
+class TestCurvasDeChegada:
+    """As curvas sao o que faz os percentuais se moverem ao longo do ensaio.
 
-    Sem ele a progressao escala todo mundo igual, os percentuais ficam
-    congelados e o ensaio nao exercita grafico de evolucao, mudanca de
-    lideranca nem a camada estatistica.
+    Sem elas a progressao escala todo mundo igual, os percentuais nascem no
+    resultado final e ficam ali, e o ensaio nao exercita grafico de evolucao,
+    virada de lideranca nem a camada estatistica.
+
+    Substituem o vies somado ao acumulado. Aquele mecanismo deslocava votos
+    entre os dois primeiros sobre o total ja acumulado e, por isso, podia
+    fazer o total de um candidato DIMINUIR de um ciclo para o outro. Voto nao
+    retrocede: um contador andando para tras mente sobre o dado, ainda que o
+    dado seja sintetico.
     """
 
+    #: Os dois do 2o turno, com ordens de chegada opostas.
+    CURVAS = {"13": Decimal("0.6"), "22": Decimal("1.7")}
+
     @pytest.mark.parametrize("fracao", FRACOES)
-    @pytest.mark.parametrize("vies", [Decimal("-0.10"), Decimal("0.07")])
-    def test_vies_preserva_consistencia(self, final, fracao, vies):
-        ea20 = parse_ea20(progredir(final, fracao, vies=vies))
+    def test_curvas_preservam_consistencia(self, final, fracao):
+        ea20 = parse_ea20(progredir(final, fracao, curvas=self.CURVAS))
         assert ea20.validar_consistencia() == []
         assert ea20.soma_votos_candidatos == ea20.votos_validos
 
-    def test_vies_move_o_percentual(self, final):
+    def test_curvas_movem_o_percentual(self, final):
         percentuais = [
-            parse_ea20(progredir(final, f, vies=Decimal("0.08"))).candidatos[0].percentual
+            parse_ea20(progredir(final, f, curvas=self.CURVAS)).candidatos[0].percentual
             for f in [Decimal("0.1"), Decimal("0.4"), Decimal("0.8")]
         ]
         assert len(set(percentuais)) > 1, "o percentual deveria variar ao longo da apuracao"
 
-    def test_vies_decai_ate_zero_no_final(self, final):
-        """Em 100% o resultado tem de convergir para o oficial."""
-        com_vies = parse_ea20(progredir(final, Decimal(1), vies=Decimal("0.10")))
-        oficial = parse_ea20(final)
-        assert com_vies.candidatos[0].votos == oficial.candidatos[0].votos
+    def test_voto_de_candidato_nunca_cai(self, final):
+        """Regressao do vies: o acumulado por candidato so pode crescer."""
+        anterior: dict[str, int] = {}
+        for i in range(0, 201):
+            fracao = Decimal(i) / Decimal(200)
+            ea20 = parse_ea20(progredir(final, fracao, curvas=self.CURVAS))
+            for cand in ea20.candidatos:
+                assert cand.votos >= anterior.get(cand.numero, -1), (
+                    f"{cand.numero} caiu em {fracao}"
+                )
+            anterior = {c.numero: c.votos for c in ea20.candidatos}
 
-    def test_sem_vies_e_igual_ao_comportamento_anterior(self, final):
+    def test_em_cem_por_cento_converge_para_o_oficial(self, final):
+        """A trava central: o ensaio termina no resultado real."""
+        com_curva = parse_ea20(progredir(final, Decimal(1), curvas=self.CURVAS))
+        oficial = parse_ea20(final)
+        assert [c.votos for c in com_curva.candidatos] == [
+            c.votos for c in oficial.candidatos
+        ]
+
+    def test_sem_curvas_e_igual_ao_comportamento_anterior(self, final):
         a = parse_ea20(progredir(final, Decimal("0.5")))
-        b = parse_ea20(progredir(final, Decimal("0.5"), vies=Decimal(0)))
+        b = parse_ea20(progredir(final, Decimal("0.5"), curvas=None))
         assert [c.votos for c in a.candidatos] == [c.votos for c in b.candidatos]

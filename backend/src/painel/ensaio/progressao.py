@@ -26,7 +26,7 @@ from decimal import Decimal, ROUND_HALF_UP
 FLAG_ENSAIO = "e"
 
 
-def _pct(parte: int, todo: int) -> str:
+def pct_tse(parte: int, todo: int) -> str:
     """Percentual no formato do TSE: string com virgula decimal."""
     if todo <= 0:
         return "0,00"
@@ -42,12 +42,29 @@ def _escalar(valor: str | None, fracao: Decimal) -> int:
     return int((Decimal(int(valor)) * fracao).to_integral_value(ROUND_HALF_UP))
 
 
+def _fracao_do_candidato(
+    fracao: Decimal, curvas: dict[str, Decimal] | None, cand: dict
+) -> Decimal:
+    """Fracao dos votos desse candidato que ja chegou.
+
+    `fracao ** expoente`, que e monotonica e vale 0 e 1 nos extremos para
+    qualquer expoente positivo. Sem curva declarada, cai na propria fracao --
+    o comportamento antigo.
+    """
+    if not curvas:
+        return fracao
+    expoente = curvas.get(str(cand.get("n") or cand.get("numero") or ""))
+    if expoente is None or fracao <= 0 or fracao >= 1:
+        return fracao
+    return Decimal(str(round(float(fracao) ** float(expoente), 10)))
+
+
 def progredir(
     payload_final: dict,
     fracao: Decimal,
     *,
     instante: datetime | None = None,
-    vies: Decimal = Decimal(0),
+    curvas: dict[str, Decimal] | None = None,
 ) -> dict:
     """Estado intermediario correspondente a `fracao` da totalizacao.
 
@@ -58,6 +75,18 @@ def progredir(
     ele, todos os estados sintetizados teriam o mesmo `dt`/`ht`, a serie
     temporal nao progrediria e qualquer calculo de velocidade dividiria por
     intervalo zero.
+
+    `curvas` da, por numero de candidato, o expoente da curva de chegada dos
+    votos dele: a fracao aplicada passa a ser `fracao ** expoente` em vez de
+    `fracao`. Expoente menor que 1 faz os votos chegarem cedo, maior que 1
+    tarde, e qualquer expoente positivo e monotonico com extremos exatos --
+    em `fracao = 1` todo candidato volta ao resultado real.
+
+    Esse e o mecanismo que faz o percentual variar durante a apuracao. A
+    versao anterior somava um vies ao acumulado, o que podia fazer o total de
+    um candidato DIMINUIR entre dois ciclos. Voto nao retrocede: um painel que
+    mostra o contador andando para tras esta mentindo sobre o dado, ainda que
+    o dado seja sintetico.
 
     Levanta ValueError para fracao fora da faixa.
     """
@@ -77,23 +106,33 @@ def progredir(
     totalizadas = int((Decimal(total_secoes) * fracao).to_integral_value(ROUND_HALF_UP))
     secoes["st"] = str(totalizadas)
     secoes["snt"] = str(total_secoes - totalizadas)
-    secoes["pst"] = _pct(totalizadas, total_secoes)
-    secoes["psnt"] = _pct(total_secoes - totalizadas, total_secoes)
+    secoes["pst"] = pct_tse(totalizadas, total_secoes)
+    secoes["psnt"] = pct_tse(total_secoes - totalizadas, total_secoes)
 
-    # -- eleitorado ------------------------------------------------------
-    eleitorado = p.get("e") or {}
-    aptos = _escalar(eleitorado.get("te"), fracao)
-    comparecimento = _escalar(eleitorado.get("c"), fracao)
-    eleitorado["te"] = str(aptos)
-    eleitorado["est"] = str(aptos)
-    eleitorado["c"] = str(comparecimento)
-    eleitorado["a"] = str(max(0, aptos - comparecimento))
-    eleitorado["pc"] = _pct(comparecimento, aptos)
-    eleitorado["pa"] = _pct(max(0, aptos - comparecimento), aptos)
+    # -- candidatos ------------------------------------------------------
+    # Vem ANTES dos votos de proposito: com curva por candidato, a soma deles
+    # deixa de ser `validos_finais * fracao`, e e a soma que manda. Voto valido
+    # E a soma dos votos nominais; derivar o contrario obrigaria a despejar a
+    # diferenca em alguem, e essa diferenca, variando a cada ciclo, fazia o
+    # total de um candidato cair de um ciclo para o outro.
+    candidatos = [
+        cand
+        for carg in p.get("carg") or []
+        for agr in carg.get("agr") or []
+        for par in agr.get("par") or []
+        for cand in par.get("cand") or []
+    ]
+    escalados = [
+        _escalar(c.get("vap"), _fracao_do_candidato(fracao, curvas, c))
+        for c in candidatos
+    ]
 
     # -- votos -----------------------------------------------------------
     votos = p.get("v") or {}
-    validos = _escalar(votos.get("vvc"), fracao)
+    if candidatos:
+        validos = sum(escalados)
+    else:
+        validos = _escalar(votos.get("vvc"), fracao)
     brancos = _escalar(votos.get("vb"), fracao)
     nulos = _escalar(votos.get("tvn"), fracao)
     total = validos + brancos + nulos
@@ -104,47 +143,28 @@ def progredir(
     votos["tvn"] = str(nulos)
     votos["vn"] = str(nulos)
     votos["tv"] = str(total)
-    votos["pvvc"] = _pct(validos, total)
-    votos["pvb"] = _pct(brancos, total)
-    votos["ptvn"] = _pct(nulos, total)
+    votos["pvvc"] = pct_tse(validos, total)
+    votos["pvb"] = pct_tse(brancos, total)
+    votos["ptvn"] = pct_tse(nulos, total)
 
-    # -- candidatos ------------------------------------------------------
-    # A soma precisa fechar exatamente com os votos validos. Escalar cada um e
-    # arredondar deixa sobra; a diferenca vai para o mais votado, que e onde
-    # ela e proporcionalmente menos relevante.
-    candidatos = [
-        cand
-        for carg in p.get("carg") or []
-        for agr in carg.get("agr") or []
-        for par in agr.get("par") or []
-        for cand in par.get("cand") or []
-    ]
-    if candidatos:
-        escalados = [_escalar(c.get("vap"), fracao) for c in candidatos]
+    for cand, votos_cand in zip(candidatos, escalados):
+        cand["vap"] = str(votos_cand)
+        cand["pvap"] = pct_tse(votos_cand, validos)
 
-        # Vies regional sintetico. Escalar todo mundo pela mesma fracao faria os
-        # percentuais ficarem congelados do inicio ao fim, e o ensaio nao
-        # exercitaria grafico de evolucao, mudanca de lideranca nem a futura
-        # camada estatistica. O vies desloca votos entre os dois primeiros,
-        # decaindo conforme a totalizacao avanca -- imitando a ordem de chegada
-        # das regioes, que e a causa benigna mais comum de variacao brusca.
-        if vies and len(escalados) >= 2:
-            intensidade = vies * (Decimal(1) - fracao)
-            desloca = int(
-                (Decimal(escalados[0] + escalados[1]) * intensidade).to_integral_value(
-                    ROUND_HALF_UP
-                )
-            )
-            escalados[0] = max(0, escalados[0] + desloca)
-            escalados[1] = max(0, escalados[1] - desloca)
-
-        sobra = validos - sum(escalados)
-        maior = max(range(len(escalados)), key=lambda i: escalados[i])
-        escalados[maior] = max(0, escalados[maior] + sobra)
-
-        for cand, votos_cand in zip(candidatos, escalados):
-            cand["vap"] = str(votos_cand)
-            cand["pvap"] = _pct(votos_cand, validos)
+    # -- eleitorado ------------------------------------------------------
+    # Comparecimento e o total de votos apurados, nao uma escala propria:
+    # validos + brancos + nulos tem de fechar com ele, como fecha no dado do
+    # TSE. Aptos nunca pode ficar abaixo do comparecimento, senao a abstencao
+    # sairia negativa.
+    eleitorado = p.get("e") or {}
+    comparecimento = total
+    aptos = max(_escalar(eleitorado.get("te"), fracao), comparecimento)
+    eleitorado["te"] = str(aptos)
+    eleitorado["est"] = str(aptos)
+    eleitorado["c"] = str(comparecimento)
+    eleitorado["a"] = str(aptos - comparecimento)
+    eleitorado["pc"] = pct_tse(comparecimento, aptos)
+    eleitorado["pa"] = pct_tse(aptos - comparecimento, aptos)
 
     # -- estado da totalizacao -------------------------------------------
     final = fracao == Decimal(1)

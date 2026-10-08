@@ -206,13 +206,37 @@ sintetico, e nao esta implementada.
 
 Fazer **perto do horário de fechamento das urnas**, não antes.
 
-### 4.1 Trocar turno e intervalo
+### 4.1 A virada e automatica
+
+**Nao ha nada a fazer as 17h.** O collector verifica a cada ciclo se chegou a
+hora marcada em `TSE_TURNO2_A_PARTIR_DE` e, quando chega, descobre o codigo do
+2o turno pelo `ele-c.json`, remonta a lista de alvos e passa a usar
+`TSE_POLL_INTERVAL_APURACAO_S`. Sem editar `.env`, sem reiniciar servico.
+
+Configurado na VM:
+
+```
+TSE_TURNO2_A_PARTIR_DE=2026-10-25T17:00:00
+TSE_POLL_INTERVAL_APURACAO_S=25
+```
+
+Sem fuso declarado, entende-se horario de Brasilia.
+
+Confirmar que a virada aconteceu:
 
 ```bash
-sed -i 's/^TSE_TURNO=.*/TSE_TURNO=2/' ~/pe2026/backend/.env
-sed -i 's/^TSE_POLL_INTERVAL_S=.*/TSE_POLL_INTERVAL_S=30/' ~/pe2026/backend/.env
-grep -E '^TSE_(TURNO|POLL)' ~/pe2026/backend/.env
+journalctl -u painel-collector | grep "virada de turno"
 ```
+
+Se a descoberta do codigo falhar, o collector **segue no 1o turno** e tenta de
+novo no ciclo seguinte, registrando a excecao. Nao para: o turno anterior
+continua valido e parar seria pior que insistir.
+
+**Por que a hora e 17h e nao antes.** O 2o turno devolve 404 ate o TSE gerar os
+arquivos, e 404 repetido bloqueia o IP (§6.1). Entre a virada e a primeira
+publicacao o fetcher faz backoff por URL de 30s, 60s, 120s e 300s, travando
+em 300s -- com 30 alvos, 0,1 requisicao por segundo. Antecipar a virada em
+dias multiplicaria esse 404 por milhares de ciclos.
 
 ### 4.2 Reiniciar e acompanhar
 

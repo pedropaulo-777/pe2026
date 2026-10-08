@@ -19,6 +19,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import time
@@ -28,7 +29,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
-from painel.ensaio.progressao import FLAG_ENSAIO, progredir
+from painel.ensaio.cenario import avanco_da_uf, expoente_do_candidato
+from painel.ensaio.progressao import FLAG_ENSAIO, pct_tse, progredir
 
 AMBIENTE = "ensaio2026"
 
@@ -56,7 +58,20 @@ def carregar(payloads: Path, config: Path) -> None:
     _estado["finais"] = finais
     _estado["config"] = bruto
     _estado["inicio"] = time.monotonic()
+
+    # Porte relativo de cada UF, pelo numero de secoes do proprio payload.
+    # Define quando ela comeca a reportar e quao longa e a cauda dela. Vem do
+    # dado, nao de tabela nossa, entao continua valendo se a malha mudar.
+    secoes = {
+        uf: int((corpo.get("s") or {}).get("ts") or 0)
+        for (uf, tipo), corpo in finais.items()
+        if tipo == "u" and uf != "br"
+    }
+    maior = max(secoes.values(), default=1) or 1
+    _estado["porte"] = {uf: n / maior for uf, n in secoes.items()}
+    _estado["ufs"] = sorted(secoes)
     print(f"carregados {len(finais)} payloads de {payloads}")
+    print(f"{len(secoes)} UFs no cenario, maior com {maior} secoes")
 
 
 #: Janela da apuracao simulada. O ensaio comprime estas horas na sua duracao
@@ -121,34 +136,112 @@ def _semente(uf: str) -> int:
     return int(hashlib.sha256(uf.encode("utf-8")).hexdigest()[:8], 16)
 
 
-def ritmo(uf: str) -> Decimal:
-    """Velocidade relativa de totalizacao da abrangencia.
+def curvas_da_uf(uf: str, corpo: dict) -> dict[str, Decimal]:
+    """Expoente de chegada de cada candidato daquela UF."""
+    return {
+        str(cand.get("n") or ""): expoente_do_candidato(uf, str(cand.get("n") or ""))
+        for carg in corpo.get("carg") or []
+        for agr in carg.get("agr") or []
+        for par in agr.get("par") or []
+        for cand in par.get("cand") or []
+    }
 
-    UFs reais nao totalizam juntas: as menores fecham antes, as maiores
-    arrastam. Sem essa variacao o ensaio mostraria todos os estados com o
-    mesmo percentual, e nao exercitaria mapa nem tabela por UF.
+
+def estado_da_uf(uf: str, fracao: Decimal) -> dict:
+    """Payload sintetico da UF no instante atual do ensaio."""
+    final = _estado["finais"][(uf, "u")]
+    porte = _estado["porte"].get(uf, 0.5)
+    return progredir(
+        final,
+        avanco_da_uf(uf, porte, fracao),
+        instante=instante_simulado(),
+        curvas=curvas_da_uf(uf, final),
+    )
+
+
+def _inteiro(corpo: dict, grupo: str, chave: str) -> int:
+    return int((corpo.get(grupo) or {}).get(chave) or 0)
+
+
+def nacional_somando_ufs(fracao: Decimal) -> dict:
+    """Nacional como soma das UFs, e nao como escala propria.
+
+    E daqui que vem a variacao do ensaio. Os payloads finais por UF sao os
+    resultados REAIS do 1o turno, entao somar as que ja totalizaram reproduz a
+    composicao regional do pais naquele instante: enquanto predominam as UFs
+    que fecham cedo, o placar nacional reflete essas UFs, e ele se desloca
+    conforme as grandes chegam. A oscilacao deixa de ser inventada e passa a
+    ser consequencia da ordem de chegada.
+
+    De quebra, a soma dos estados bate com o nacional em qualquer instante, o
+    que faz o ensaio exercitar de verdade a conferencia de integridade do
+    painel em vez de produzir divergencia sintetica o tempo todo.
     """
-    if uf == "br":
-        return Decimal(1)
-    return Decimal(70 + _semente(uf) % 61) / Decimal(100)
+    base = copy.deepcopy(_estado["finais"][("br", "u")])
+    base["f"] = FLAG_ENSAIO
+    instante = instante_simulado()
+    base["dt"] = base["dg"] = instante.strftime("%d/%m/%Y")
+    base["ht"] = base["hg"] = instante.strftime("%H:%M:%S")
 
+    estados = [estado_da_uf(uf, fracao) for uf in _estado["ufs"]]
 
-def vies(uf: str) -> Decimal:
-    """Deslocamento sintetico entre os dois primeiros colocados.
+    soma: dict[str, int] = {}
+    for grupo, chaves in (
+        ("s", ("ts", "st", "snt")),
+        ("e", ("te", "est", "c", "a")),
+        ("v", ("vvc", "vv", "vnom", "vb", "tvn", "vn", "tv")),
+    ):
+        for chave in chaves:
+            soma[f"{grupo}.{chave}"] = sum(_inteiro(e, grupo, chave) for e in estados)
 
-    Imita a ordem de chegada das regioes, causa benigna mais comum de variacao
-    brusca durante a apuracao.
-    """
-    # Faixa larga de proposito. Numa apuracao real os primeiros boletins vem de
-    # regioes que nao representam o pais, e o placar so converge perto do fim.
-    # Com vies pequeno os percentuais ficam praticamente colados no resultado
-    # final desde o primeiro ciclo, e o ensaio nao exercita grafico de evolucao,
-    # virada de lideranca nem a futura camada estatistica.
-    bruto = _semente("brasil" if uf == "br" else uf) % 41 - 20
-    # Nunca zero: vies nulo faria o sintetico coincidir com o oficial.
-    if abs(bruto) < 6:
-        bruto = 12 if bruto >= 0 else -12
-    return Decimal(bruto) / Decimal(100)
+    por_candidato: dict[str, int] = {}
+    for e in estados:
+        for carg in e.get("carg") or []:
+            for agr in carg.get("agr") or []:
+                for par in agr.get("par") or []:
+                    for cand in par.get("cand") or []:
+                        numero = str(cand.get("n") or "")
+                        por_candidato[numero] = por_candidato.get(numero, 0) + int(
+                            cand.get("vap") or 0
+                        )
+
+    for grupo in ("s", "e", "v"):
+        destino = base.setdefault(grupo, {})
+        for chave, valor in soma.items():
+            g, _, k = chave.partition(".")
+            if g == grupo:
+                destino[k] = str(valor)
+
+    secoes = base["s"]
+    total_secoes = int(secoes["ts"])
+    secoes["pst"] = pct_tse(int(secoes["st"]), total_secoes)
+    secoes["psnt"] = pct_tse(int(secoes["snt"]), total_secoes)
+
+    eleitorado = base["e"]
+    aptos = int(eleitorado["te"])
+    eleitorado["pc"] = pct_tse(int(eleitorado["c"]), aptos)
+    eleitorado["pa"] = pct_tse(int(eleitorado["a"]), aptos)
+
+    votos = base["v"]
+    total_votos = int(votos["tv"])
+    validos = int(votos["vvc"])
+    votos["pvvc"] = pct_tse(validos, total_votos)
+    votos["pvb"] = pct_tse(int(votos["vb"]), total_votos)
+    votos["ptvn"] = pct_tse(int(votos["tvn"]), total_votos)
+
+    for carg in base.get("carg") or []:
+        for agr in carg.get("agr") or []:
+            for par in agr.get("par") or []:
+                for cand in par.get("cand") or []:
+                    numero = str(cand.get("n") or "")
+                    v = por_candidato.get(numero, 0)
+                    cand["vap"] = str(v)
+                    cand["pvap"] = pct_tse(v, validos)
+
+    final = fracao >= Decimal(1)
+    base["and"] = "f" if final else "p"
+    base["tf"] = "s" if final else "n"
+    return base
 
 
 def _responder(corpo: dict, request: Request) -> Response:
@@ -183,14 +276,10 @@ async def dados(
 
     if tipo != "u":
         corpo = dict(final, f=FLAG_ENSAIO)
+    elif uf == "br":
+        corpo = nacional_somando_ufs(fracao_atual())
     else:
-        avanco = min(Decimal(1), fracao_atual() * ritmo(uf))
-        corpo = progredir(
-            final,
-            avanco,
-            instante=instante_simulado(),
-            vies=vies(uf),
-        )
+        corpo = estado_da_uf(uf, fracao_atual())
     return _responder(corpo, request)
 
 
