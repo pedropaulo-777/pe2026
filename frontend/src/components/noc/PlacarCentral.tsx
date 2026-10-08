@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Candidato, ResultadoAbrangencia } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { NumeroQueSobe } from "./NumeroQueSobe";
 import { Origem } from "../Origem";
 
 type Foto = { foto?: string };
@@ -506,7 +507,7 @@ function CardPercentual({
         className="mt-1.5 border-t pt-1.5 font-mono text-[25px] font-bold leading-none text-white"
         style={{ borderColor: `${cor.forte}55` }}
       >
-        {inteiro(candidato?.votos)}
+        <NumeroQueSobe valor={candidato?.votos} />
       </p>
       <p className="mt-0.5 text-[9px] tracking-[0.14em] text-white/60">VOTOS</p>
     </div>
