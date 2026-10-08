@@ -135,6 +135,31 @@ export default function Painel() {
         painel de evolução crescer.
       */}
       <div className="flex min-h-0 flex-1 flex-col gap-2">
+        {/* Faixa de totalização: percentual no centro, números menores nas
+            laterais. Horizontal de propósito — ocupa pouca altura e devolve
+            espaço vertical para a evolução, que é onde a leitura precisa. */}
+        <Moldura
+          titulo="TOTALIZAÇÃO"
+          origem="oficial"
+          altura={86}
+          raios={false}
+          acoes={
+              resultado ? (
+                <MarcaDeHorario
+                  totalizadoEm={resultado.totalizado_em}
+                  intervaloEsperadoS={status?.intervalo_coleta_s}
+                  final={resultado.final}
+                />
+              ) : undefined
+          }
+        >
+          {resultado ? (
+            <FaixaTotalizacao dados={resultado} />
+          ) : (
+            <Esperando texto="sem dado" />
+          )}
+        </Moldura>
+
         <div className="shrink-0">
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
@@ -170,28 +195,6 @@ export default function Painel() {
         <div className="flex min-h-0 flex-1 gap-2">
         {/* Coluna esquerda — cresce com a sobra lateral do mapa */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Moldura
-            titulo="TOTALIZAÇÃO"
-            origem="oficial"
-            className="shrink-0"
-            corpoClassName="p-2"
-            acoes={
-              resultado ? (
-                <MarcaDeHorario
-                  totalizadoEm={resultado.totalizado_em}
-                  intervaloEsperadoS={status?.intervalo_coleta_s}
-                  final={resultado.final}
-                />
-              ) : undefined
-            }
-          >
-            {resultado ? (
-              <Totalizador dados={resultado} />
-            ) : (
-              <Esperando texto="sem dado" />
-            )}
-          </Moldura>
-
           {/* Absorve a altura livre da coluna: é o painel onde a leitura
               depende de espaço, porque duas séries quase coladas num gráfico
               baixo viram uma linha só. */}
@@ -203,17 +206,34 @@ export default function Painel() {
             <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
           </Moldura>
 
-          <Moldura
-            titulo="FLUXO DE COLETA"
-            origem="oficial"
-            altura={172}
-          >
-            <Telemetria
-              status={status}
-              ufs={ufs}
-              snapshotId={resultado?.snapshot_id ?? null}
-            />
-          </Moldura>
+          {/* Fluxo e velocidade lado a lado: as duas medem a mesma coisa —
+              como a coleta está andando — e ficavam em colunas opostas da
+              tela, obrigando a juntar as duas metades de olho. */}
+          <div className="flex shrink-0 gap-2" style={{ height: 196 }}>
+            <Moldura
+              titulo="FLUXO DE COLETA"
+              origem="oficial"
+              className="min-w-0 flex-1"
+            >
+              <Telemetria
+                status={status}
+                ufs={ufs}
+                snapshotId={resultado?.snapshot_id ?? null}
+              />
+            </Moldura>
+
+            <Moldura
+              titulo="VELOCIDADE DA APURAÇÃO"
+              origem="calculo"
+              className="min-w-0 flex-1"
+            >
+              {resultado ? (
+                <Velocidade dados={resultado} />
+              ) : (
+                <Esperando texto="sem dado" />
+              )}
+            </Moldura>
+          </div>
         </div>
 
         {/* Mapa central */}
@@ -260,21 +280,11 @@ export default function Painel() {
           </Moldura>
         </div>
 
-        {/* Coluna direita — largura fixa: é lista e KPI, não ganha nada com
-            espaço extra, e deixar a sobra aqui tiraria do mapa e da evolução. */}
-        <div className="flex w-[300px] shrink-0 flex-col gap-2">
-          <Moldura
-            titulo="VELOCIDADE DA APURAÇÃO"
-            origem="calculo"
-            altura={252}
-          >
-            {resultado ? (
-              <Velocidade dados={resultado} />
-            ) : (
-              <Esperando texto="sem dado" />
-            )}
-          </Moldura>
-
+        {/* Coluna direita — mesmo `flex-1` da esquerda.
+            Com as duas colunas crescendo igual, a sobra se divide em partes
+            iguais e o mapa fica no centro da tela, em vez de empurrado para a
+            direita por uma coluna esquerda larga. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Moldura
             titulo="ESTADOS"
             origem="oficial"
@@ -331,24 +341,38 @@ function AguardandoPleito({ ambiente }: { ambiente: Ambiente }) {
   );
 }
 
-function Totalizador({
+/**
+ * Totalização como faixa horizontal no topo.
+ *
+ * O percentual de seções fica no centro e os números que o acompanham se
+ * espalham pelas laterais: votos à esquerda, eleitorado à direita. A separação
+ * não é estética — são duas bases diferentes, e empilhá-las numa lista só
+ * convida a somar o que não se soma.
+ *
+ * Horizontal de propósito: ocupa pouca altura e devolve espaço vertical para a
+ * evolução, que é onde a leitura depende de espaço.
+ *
+ * Tudo aqui é número do TSE. A barra é a única coisa desenhada por nós, e é
+ * leitura direta do percentual publicado, sem arredondamento nosso.
+ */
+function FaixaTotalizacao({
   dados,
 }: {
   dados: NonNullable<ReturnType<typeof useNacional>["resultado"]>;
 }) {
   const pct = paraNumero(dados.secoes.percentual);
-  const kpis = [
-    ["VÁLIDOS", dados.votos.validos],
-    ["BRANCOS", dados.votos.brancos],
-    ["NULOS", dados.votos.nulos],
-    ["ABSTENÇÃO", dados.eleitorado.abstencao],
-  ] as const;
 
   return (
-    <div className="flex h-full flex-col justify-between">
-      <div>
+    <div className="flex h-full items-center gap-3 px-4">
+      <dl className="flex min-w-0 flex-1 justify-start gap-7">
+        <Kpi rotulo="VOTOS VÁLIDOS" valor={dados.votos.validos} destaque />
+        <Kpi rotulo="BRANCOS" valor={dados.votos.brancos} />
+        <Kpi rotulo="NULOS" valor={dados.votos.nulos} />
+      </dl>
+
+      <div className="flex w-[250px] shrink-0 flex-col items-center">
         <div className="flex items-baseline gap-2">
-          <span className="font-mono text-3xl font-bold text-[var(--verde-claro)]">
+          <span className="font-mono text-[29px] font-bold leading-none text-[var(--verde-claro)]">
             {percentual(dados.secoes.percentual)}
           </span>
           {dados.final && (
@@ -357,29 +381,47 @@ function Totalizador({
             </span>
           )}
         </div>
-        <p className="font-mono text-[10px] text-[var(--texto-fraco)]">
-          {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)} seções
-        </p>
-        <div className="mt-1.5 h-1.5 overflow-hidden bg-[#0c140f]">
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-[#0c140f]">
           <div
             className="h-full bg-[var(--verde-claro)] transition-[width] duration-700"
             style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
           />
         </div>
+        <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
+          {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)} seções
+        </p>
       </div>
 
-      <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
-        {kpis.map(([rotulo, valor]) => (
-          <div key={rotulo}>
-            <dt className="text-[9px] tracking-wider text-[var(--texto-fraco)]">
-              {rotulo}
-            </dt>
-            <dd className="font-mono text-[13px] text-[var(--texto)]">
-              {inteiro(valor)}
-            </dd>
-          </div>
-        ))}
+      <dl className="flex min-w-0 flex-1 justify-end gap-7">
+        <Kpi rotulo="APTOS" valor={dados.eleitorado.aptos} />
+        <Kpi rotulo="COMPARECIMENTO" valor={dados.eleitorado.comparecimento} />
+        <Kpi rotulo="ABSTENÇÃO" valor={dados.eleitorado.abstencao} />
       </dl>
+    </div>
+  );
+}
+
+function Kpi({
+  rotulo,
+  valor,
+  destaque = false,
+}: {
+  rotulo: string;
+  valor: number | null;
+  destaque?: boolean;
+}) {
+  return (
+    <div className="shrink-0">
+      <dt className="text-[9px] tracking-[0.12em] text-[var(--texto-fraco)]">
+        {rotulo}
+      </dt>
+      <dd
+        className={`mt-1 font-mono font-bold leading-none text-[var(--texto)] ${
+          destaque ? "text-[19px]" : "text-[15px]"
+        }`}
+      >
+        {inteiro(valor)}
+      </dd>
     </div>
   );
 }
