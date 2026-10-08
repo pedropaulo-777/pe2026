@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Candidato, ResultadoAbrangencia } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
@@ -22,6 +22,15 @@ type Foto = { foto?: string };
  * publicados pelo TSE sobre o total de votos válidos. São duas bases
  * diferentes de propósito, e por isso o selo fica sobre a barra.
  */
+/** Quem ganhou mais votos no último bloco, e quanto. */
+type Bloco = {
+  id: number;
+  numero: string;
+  lado: "esquerda" | "direita";
+  delta: number;
+  deltaOponente: number;
+};
+
 export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
   const [fotos, setFotos] = useState<Record<string, Foto>>({});
 
@@ -43,6 +52,45 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
 
   const corE = corCandidato(esquerda?.numero);
   const corD = corCandidato(direita?.numero);
+
+  // ── Bloco: quem recebeu mais votos desde a leitura anterior ──────────
+  //
+  // É delta entre snapshots, não número do TSE — por isso o selo CÁLCULO
+  // cobre a barra inteira. E é o resultado de UM bloco: alternar a cada
+  // atualização é o comportamento normal de uma apuração, não tendência.
+  // Nada na tela afirma crescimento sustentado.
+  const anterior = useRef<Map<string, number> | null>(null);
+  const seq = useRef(0);
+  const [bloco, setBloco] = useState<Bloco | null>(null);
+
+  useEffect(() => {
+    const atual = new Map<string, number>();
+    if (esquerda) atual.set(esquerda.numero, esquerda.votos);
+    if (direita) atual.set(direita.numero, direita.votos);
+
+    const antes = anterior.current;
+    anterior.current = atual;
+    // Na primeira leitura não existe bloco: o total acumulado não é ganho.
+    if (!antes) return;
+
+    const dE = esquerda ? esquerda.votos - (antes.get(esquerda.numero) ?? esquerda.votos) : 0;
+    const dD = direita ? direita.votos - (antes.get(direita.numero) ?? direita.votos) : 0;
+    if (dE <= 0 && dD <= 0) return;
+
+    const ganhouEsquerda = dE > dD;
+    const vencedor = ganhouEsquerda ? esquerda : direita;
+    if (!vencedor) return;
+
+    setBloco({
+      id: ++seq.current,
+      numero: vencedor.numero,
+      lado: ganhouEsquerda ? "esquerda" : "direita",
+      delta: Math.max(dE, dD),
+      deltaOponente: Math.min(Math.max(dE, 0), Math.max(dD, 0)),
+    });
+  }, [dados.snapshot_id, esquerda, direita]);
+
+  const corBloco = corCandidato(bloco?.numero);
 
   return (
     <div className="flex h-full items-center gap-3 px-3">
@@ -85,13 +133,54 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
             {/* Marca do empate. Sem ela não dá para ler quem puxa a corda. */}
             <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--amarelo)] opacity-70" />
 
-            {/* Nó da corda. */}
+            {/* Puxada do bloco: onda correndo do lado de quem recebeu mais
+                votos em direção ao nó, como se puxasse a corda. A `key`
+                reinicia a animação a cada bloco novo. */}
+            {bloco && (
+              <motion.div
+                key={bloco.id}
+                className="pointer-events-none absolute inset-y-0 w-[32%]"
+                style={{
+                  background: `linear-gradient(${
+                    bloco.lado === "esquerda" ? "90deg" : "270deg"
+                  }, transparent, ${corBloco.forte}, transparent)`,
+                  mixBlendMode: "screen",
+                }}
+                initial={{
+                  left: bloco.lado === "esquerda" ? "-32%" : "100%",
+                  opacity: 0,
+                }}
+                animate={{
+                  left: bloco.lado === "esquerda"
+                    ? `${Math.max(divisor - 32, -32)}%`
+                    : `${Math.min(divisor, 100)}%`,
+                  opacity: [0, 0.95, 0],
+                }}
+                transition={{ duration: 1.1, ease: "easeOut" }}
+              />
+            )}
+
+            {/* Nó da corda. Tranco no sentido de quem puxou o bloco. */}
             <motion.div
               className="absolute top-1/2 h-[26px] w-[3px] -translate-x-1/2 -translate-y-1/2 bg-[var(--amarelo)]"
               style={{ boxShadow: "0 0 10px var(--amarelo)" }}
               animate={{ left: `${divisor}%` }}
               transition={{ type: "spring", stiffness: 60, damping: 18 }}
             />
+            {bloco && (
+              <motion.div
+                key={`no-${bloco.id}`}
+                className="pointer-events-none absolute top-1/2 h-[30px] w-[7px] -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: `${divisor}%`,
+                  background: corBloco.forte,
+                  boxShadow: `0 0 16px ${corBloco.forte}`,
+                }}
+                initial={{ opacity: 0.9, scaleY: 1.25 }}
+                animate={{ opacity: 0, scaleY: 1 }}
+                transition={{ duration: 0.75, ease: "easeOut" }}
+              />
+            )}
           </div>
 
           <div className="mt-1 flex items-center justify-center gap-2">
@@ -104,6 +193,24 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
                 ? `${dados.derivado.diferenca_percentual.replace(".", ",")} p.p. de diferença`
                 : "diferença indisponível"}
             </span>
+
+            {/* Ganho do bloco, em numero. A animação sozinha não diz quanto. */}
+            {bloco && (
+              <motion.span
+                key={`rot-${bloco.id}`}
+                className="flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold"
+                style={{ color: corBloco.forte }}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: [0, 1, 1, 0], y: 0 }}
+                transition={{ duration: 3.2, times: [0, 0.12, 0.75, 1] }}
+              >
+                <span>{bloco.lado === "esquerda" ? "◀" : "▶"}</span>
+                {bloco.numero} +{inteiro(bloco.delta)}
+                <span className="font-normal text-[var(--texto-fraco)]">
+                  no bloco
+                </span>
+              </motion.span>
+            )}
           </div>
         </div>
 
