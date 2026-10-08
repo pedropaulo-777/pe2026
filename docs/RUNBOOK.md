@@ -23,8 +23,9 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ## 1. Até D-7 (até 18/10)
 
-- [ ] **IP fixo da VM** — ver §1.1. Postergado por decisão do responsável; o
-      procedimento roda quando ele pedir com a frase **"fixar ip"**.
+- [x] **IP fixo da VM** — feito em 08/10/2026: `192.168.15.110`. Ver §1.1.
+      Falta confirmar que sobrevive a um reboot e reservar o endereco no
+      roteador (ver §1.1, "Pendencias").
 - [ ] **Espaço em disco.** Hoje: 12 GB livres de 19 GB. A estimativa para a
       noite é abaixo de 1 GB de bruto, mas o LVM tem espaço não alocado:
       `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`
@@ -34,52 +35,56 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
       análise for exibida. Parâmetro ajustado depois da apuração não tem
       credibilidade nenhuma.
 
-### 1.1 IP fixo da VM — procedimento
+### 1.1 IP fixo da VM — feito em 08/10/2026
 
-**Estado atual:** a VM usa o `Default Switch` do Hyper-V, que e NAT com DHCP.
-O endereco muda a cada reboot do host Windows. Ja trocou de `172.25.97.56`
-para `172.24.159.195`.
+**Estado atual:** `192.168.15.110/24`, gateway `192.168.15.1`, interface
+`eth0`, MAC `00:15:5d:58:04:02`, renderer `systemd-networkd`. A VM esta em
+**switch externo na LAN**, acessivel de outros aparelhos.
 
-**Por que importa:** perder o endereco no meio da apuracao de 25/10 custa dado
-que nao se recupera. Precisa estar resolvido antes de D-1.
+O endereco vinha do DHCP e trocou quatro vezes: `172.25.97.56` →
+`172.24.159.195` → `192.168.15.10` → `192.168.15.9`.
 
-**Quando executar:** quando o responsavel pedir — a frase combinada e
-**"fixar ip"**. Ate entao, basta reconectar no endereco novo e seguir.
+**A causa nao era o Default Switch.** A rede estava sob o `cloud-init`
+(`/etc/netplan/50-cloud-init.yaml`), que **reescreve o netplan a cada boot**.
+Config estatica sem desligar isso parece funcionar e volta ao DHCP no reboot
+seguinte. Os dois arquivos que sustentam a correcao:
 
-Descobrir o endereco atual, no host:
+| Arquivo | Papel |
+| --- | --- |
+| `/etc/netplan/01-painel.yaml` | config estatica (0600, so root) |
+| `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg` | impede o cloud-init de mexer em rede |
+| `/root/painel-rede-anterior/` | netplan original, para reverter |
 
-```powershell
-Get-VM -Name "PE2026" | Select-Object -ExpandProperty NetworkAdapters | Select-Object IPAddresses
-```
+Se o endereco voltar a mudar, **suspeitar desses dois primeiros arquivos antes
+de qualquer outra coisa.**
 
-#### Opcao A — switch externo na LAN (recomendada)
-
-Da a VM um IP da sua rede, acessivel de outros aparelhos. Requer PowerShell
-**elevado** no host, e derruba a rede do host por alguns segundos ao criar o
-switch.
-
-```powershell
-New-VMSwitch -Name "PE2026-Ext" -NetAdapterName "Wi-Fi" -AllowManagementOS $true; Connect-VMNetworkAdapter -VMName "PE2026" -SwitchName "PE2026-Ext"
-```
-
-Depois, reservar o IP no DHCP do roteador pelo MAC da VM, ou fixar via netplan
-dentro do Ubuntu.
-
-#### Opcao B — IP fixo no Ubuntu, mantendo o Default Switch
-
-Menos mexida no host, mas o painel continua acessivel somente da propria
-maquina. A faixa do Default Switch muda quando o Windows o recria, entao esta
-opcao reduz o problema sem elimina-lo.
-
-Dentro da VM, descobrir a faixa e o gateway vigentes:
+Confirmar que esta de pe:
 
 ```bash
-ip -4 addr show scope global && ip route | grep default
+ip -4 -br addr show eth0 && ip -4 route show default && ls /etc/netplan/
 ```
 
-Depois escrever o netplan com um endereco dentro dessa faixa e aplicar com
-`sudo netplan apply`. **Confirmar o acesso por SSH antes de encerrar a
-sessao**: netplan errado deixa a VM alcancavel somente pelo console do Hyper-V.
+A rota precisa dizer `proto static`. Se disser `proto dhcp`, o cloud-init
+voltou a mandar na rede.
+
+**Reversao automatica.** O script de aplicacao armou um temporizador que, 180s
+depois, verificou o endereco e o gateway e manteria ou desfaria sozinho — para
+nao haver risco de ficar dependente do console do Hyper-V. Ele ja rodou
+(`journalctl -t painel-ip` → "estatico 192.168.15.110 ok, mantido") e o timer
+foi consumido. `/root/painel-ip-verificar.sh` fica no disco, inerte.
+
+#### Pendencias
+
+- [ ] **Confirmar que sobrevive ao reboot.** E o unico teste que prova o
+      bloqueio do cloud-init. `sudo reboot`, e depois conferir que
+      `ip -4 route show default` diz `proto static`.
+- [ ] **Reservar `.110` no roteador**, por MAC, ou tirar o endereco do pool de
+      DHCP. Se `.110` estiver dentro do pool, um dia o roteador arrenda esse
+      endereco para outro aparelho e da conflito de IP — justamente na noite
+      em que ninguem vai ter tempo de diagnosticar isso.
+- [ ] **`~/.ssh/config` do Windows** tem `Host kali` em `192.168.15.9`,
+      endereco que a VM do painel ocupou por um tempo e que disparou aviso de
+      host key trocada. Conferir se o `kali` ainda e esse.
 
 
 ## 2. Ensaio geral — até D-3 (até 22/10)
