@@ -33,7 +33,35 @@
 body {
   background: var(--fundo);
   color: var(--texto);
+  font-family: var(--fonte-sans), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  /* O Plex Mono tem alternativas de zero cortado e de l com cauda; ligadas,
+     distinguem 0/O e 1/l em leitura rapida de numero, que e o uso aqui. */
+  font-feature-settings: "zero" 1, "ss02" 1;
+}
+
+/*
+ * Todo numero vai em Plex Mono.
+ *
+ * O Tailwind mapeia `font-mono` para a pilha padrao do navegador; aqui ela e
+ * substituida pela fonte do projeto. Numero em largura fixa e o que mantem as
+ * colunas alinhadas quando o valor muda a cada atualizacao.
+ */
+.font-mono,
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--fonte-mono), ui-monospace, monospace !important;
+}
+
+/*
+ * Disciplina de tracking do Carbon: numero grande fecha, rotulo pequeno em
+ * caixa alta abre. Sem isso, display grande parece espacado demais e caixa
+ * alta pequena parece amassada.
+ */
+.font-mono {
+  letter-spacing: -0.01em;
 }
 
 /* Grade de fundo, como console de operação. */

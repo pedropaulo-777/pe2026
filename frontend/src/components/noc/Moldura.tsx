@@ -46,7 +46,7 @@ export function Moldura({
         varredura ? "varredura" : ""
       } ${className}`}
     >
-      {raios && <RaiosDeBorda />}
+      {raios && <RaiosDeBorda semente={titulo} />}
 
       <header className="relative flex shrink-0 items-center justify-between gap-2 border-b border-[var(--borda)] px-3 py-1.5">
         <h2 className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.18em] text-[var(--azul-claro)]">
@@ -65,13 +65,22 @@ export function Moldura({
 }
 
 /**
- * Pulsos de dados correndo pela borda do painel.
+ * Pulso de dados correndo pela borda do painel.
  *
- * Dois traços em sentidos e cores diferentes, com atrasos distintos, para que
- * painéis vizinhos não pulsem em uníssono. É decoração: não representa dado
- * nenhum, fica sob `aria-hidden` e não recebe eventos de ponteiro.
+ * Um único traço, em azul, discreto. A versão anterior tinha um segundo traço
+ * amarelo em sentido contrário e os dois juntos competiam com o conteúdo.
+ *
+ * Dois painéis vizinhos recebem atrasos distintos — derivados do título, para
+ * serem estáveis entre renderizações — de modo que não pulsem em uníssono.
+ *
+ * É decoração: não representa dado nenhum, fica sob `aria-hidden` e não recebe
+ * eventos de ponteiro.
  */
-function RaiosDeBorda() {
+function RaiosDeBorda({ semente }: { semente: string }) {
+  let h = 0;
+  for (let i = 0; i < semente.length; i++) h = (h * 31 + semente.charCodeAt(i)) % 600;
+  const atraso = -(h / 100);
+
   return (
     <svg
       className="pointer-events-none absolute inset-0 z-0 h-full w-full"
@@ -84,26 +93,10 @@ function RaiosDeBorda() {
         width="calc(100% - 1px)"
         height="calc(100% - 1px)"
         fill="none"
-        stroke="var(--azul-claro)"
-        strokeWidth="1.6"
-        className="raio-borda"
-        style={{ filter: "drop-shadow(0 0 4px var(--azul))" }}
-      />
-      <rect
-        x="0.5"
-        y="0.5"
-        width="calc(100% - 1px)"
-        height="calc(100% - 1px)"
-        fill="none"
-        stroke="var(--amarelo)"
+        stroke="var(--azul)"
         strokeWidth="1.2"
         className="raio-borda"
-        style={{
-          animationDelay: "-2.7s",
-          animationDirection: "reverse",
-          filter: "drop-shadow(0 0 4px var(--amarelo))",
-          opacity: 0.75,
-        }}
+        style={{ animationDelay: `${atraso}s`, opacity: 0.38 }}
       />
     </svg>
   );

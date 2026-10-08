@@ -134,7 +134,7 @@ export function Comunicacoes({
           y2={f.y2}
           stroke={f.cor}
           strokeWidth={1.1}
-          opacity={0.07}
+          opacity={0.11}
           strokeDasharray="130 1400"
           filter="url(#com-brilho)"
         >
@@ -157,7 +157,7 @@ export function Comunicacoes({
             fill="none"
             stroke={r.cor}
             strokeWidth={0.7}
-            opacity={0.08}
+            opacity={0.12}
             strokeDasharray="2 9"
             className="fluxo"
           />
@@ -178,7 +178,7 @@ export function Comunicacoes({
               />
               <animate
                 attributeName="opacity"
-                values="0;0.45;0.45;0"
+                values="0;0.7;0.7;0"
                 dur={`${r.dur}s`}
                 begin={`${r.atraso + p * (r.dur / 2.4)}s`}
                 repeatCount="indefinite"

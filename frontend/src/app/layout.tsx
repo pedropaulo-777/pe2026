@@ -1,5 +1,32 @@
 import type { Metadata } from "next";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
+
+/**
+ * Tipografia do IBM Design Language, citado no awesome-design.
+ *
+ * O IBM Plex foi desenhado para interface com carga numérica alta, e é a parte
+ * do Carbon que transfere direto para este painel. Antes a tela usava a sans e
+ * o monospace padrão do navegador — Consolas ou Courier, dependendo da máquina
+ * — e era isso que deixava o acabamento aquém do resto.
+ *
+ * Servido pelo `next/font`, que baixa e hospeda os arquivos no build. Nenhuma
+ * requisição a terceiros em tempo de execução, o que também é coerente com a
+ * regra do projeto de o navegador não consultar serviços externos.
+ */
+const plexSans = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--fonte-sans",
+  display: "swap",
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--fonte-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Painel Eleitoral",
@@ -24,7 +51,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEMA_INICIAL }} />
       </head>
