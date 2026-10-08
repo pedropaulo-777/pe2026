@@ -10,7 +10,11 @@ import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
-import { PlacarCentral } from "@/components/noc/PlacarCentral";
+import {
+  AbaDeLideranca,
+  ladosDoCabo,
+  PlacarCentral,
+} from "@/components/noc/PlacarCentral";
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { SeletorTema } from "@/components/noc/SeletorTema";
@@ -160,11 +164,21 @@ export default function Painel() {
           )}
         </Moldura>
 
-        <div className="shrink-0">
+        {/* Margem extra acima: e nela que a aba de lideranca aparece,
+            por fora da barra. O placar devolve a mesma altura, entao o
+            conjunto ocupa o mesmo espaco de antes. */}
+        <div className="relative shrink-0" style={{ marginTop: 14 }}>
+          {/* Aba fora da barra, irma da moldura e nao filha dela.
+              Dentro do placar ela se ancorava no corpo, que comeca abaixo do
+              cabecalho, e "subir" apenas a levava para cima da corda, ainda
+              dentro do painel. Aqui o zero e o topo da secao, e o recorte da
+              moldura nao a alcanca. */}
+          {resultado && <AbaDeLideranca {...ladosDoCabo(resultado)} />}
+
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
-            altura={206}
+            altura={192}
             raios={false}
             /* O horário do registro fica junto do selo de origem, não na barra
                de status: ele qualifica o dado deste painel. Numa tela que se

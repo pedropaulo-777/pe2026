@@ -18,6 +18,28 @@ type Bloco = {
 };
 
 /**
+ * Os dois lados da corda, e onde ela se divide.
+ *
+ * Exportado porque a aba de liderança é desenhada fora do placar — por cima
+ * da barra — e precisa da mesma leitura. Um único lugar calcula a divisão,
+ * senão as duas peças poderiam discordar sobre quem está à frente.
+ *
+ * A posição é fixada pelo número do candidato, não por quem está na frente.
+ * A divisão ignora os demais candidatos, brancos e nulos: é proporção entre os
+ * dois primeiros, cálculo nosso, e não o percentual do TSE sobre votos
+ * válidos.
+ */
+export function ladosDoCabo(dados: ResultadoAbrangencia) {
+  const porNumero = new Map(dados.candidatos.map((c) => [c.numero, c]));
+  const esquerda = porNumero.get("13") ?? dados.candidatos[1];
+  const direita = porNumero.get("22") ?? dados.candidatos[0];
+  const vE = esquerda?.votos ?? 0;
+  const vD = direita?.votos ?? 0;
+  const soma = vE + vD;
+  return { esquerda, direita, vE, vD, divisor: soma > 0 ? (vE / soma) * 100 : 50 };
+}
+
+/**
  * Placar central: o painel inteiro é o cabo de guerra.
  *
  * O fundo do banner é dividido na proporção entre os dois primeiros colocados,
@@ -43,14 +65,7 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
       .catch(() => undefined);
   }, []);
 
-  const porNumero = new Map(dados.candidatos.map((c) => [c.numero, c]));
-  const esquerda = porNumero.get("13") ?? dados.candidatos[1];
-  const direita = porNumero.get("22") ?? dados.candidatos[0];
-
-  const vE = esquerda?.votos ?? 0;
-  const vD = direita?.votos ?? 0;
-  const soma = vE + vD;
-  const divisor = soma > 0 ? (vE / soma) * 100 : 50;
+  const { esquerda, direita, vE, vD, divisor } = ladosDoCabo(dados);
 
   const corE = corCandidato(esquerda?.numero);
   const corD = corCandidato(direita?.numero);
@@ -186,13 +201,6 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           cards, senão a marca do centro desaparece justamente no empate, que é
           quando ela importa. */}
       <ReguaDaDivisao divisor={divisor} />
-      <AbaDeLideranca
-        divisor={divisor}
-        votosEsquerda={vE}
-        votosDireita={vD}
-        numeroEsquerda={esquerda?.numero}
-        numeroDireita={direita?.numero}
-      />
     </div>
   );
 }
@@ -232,23 +240,15 @@ const VERDE_ABA_BORDA = "#009739";
  * A comparação é entre os dois mesmos candidatos que formam a corda, pelos
  * votos publicados pelo TSE. É leitura direta, não projeção.
  */
-function AbaDeLideranca({
+export function AbaDeLideranca({
   divisor,
-  votosEsquerda,
-  votosDireita,
-  numeroEsquerda,
-  numeroDireita,
-}: {
-  divisor: number;
-  votosEsquerda: number;
-  votosDireita: number;
-  numeroEsquerda?: string;
-  numeroDireita?: string;
-}) {
-  if (votosEsquerda === 0 && votosDireita === 0) return null;
+  vE,
+  vD,
+}: ReturnType<typeof ladosDoCabo>) {
+  if (vE === 0 && vD === 0) return null;
 
-  const empate = votosEsquerda === votosDireita;
-  const lideraEsquerda = votosEsquerda > votosDireita;
+  const empate = vE === vD;
+  const lideraEsquerda = vE > vD;
   // Meio da faixa do líder. No empate, o próprio centro.
   const posicao = empate
     ? 50
@@ -256,20 +256,23 @@ function AbaDeLideranca({
       ? divisor / 2
       : divisor + (100 - divisor) / 2;
 
+  const fundo = empate ? "#111" : VERDE_ABA;
+  const borda = empate ? "#555" : VERDE_ABA_BORDA;
+
   return (
+    // Por fora da barra: o corpo da aba fica acima da borda superior e só a
+    // ponta entra nela. Pendurada por dentro, como estava, ela competia com a
+    // corda em vez de se destacar dela.
     <motion.div
-      className="pointer-events-none absolute top-0 z-30 -translate-x-1/2"
+      className="pointer-events-none absolute z-30 -translate-x-1/2"
+      style={{ top: -15 }}
       animate={{ left: `${posicao}%` }}
       transition={{ type: "spring", stiffness: 55, damping: 18 }}
       aria-hidden
     >
       <div
-        className="flex items-center gap-1 rounded-b-md px-[13px] py-[3.5px] shadow-[0_2px_12px_rgba(0,0,0,.8)]"
-        style={{
-          background: empate ? "#111" : VERDE_ABA,
-          border: `1px solid ${empate ? "#555" : VERDE_ABA_BORDA}`,
-          borderTop: "none",
-        }}
+        className="flex items-center justify-center rounded-md px-[13px] py-[3.5px] shadow-[0_3px_14px_rgba(0,0,0,.85)]"
+        style={{ background: fundo, border: `1px solid ${borda}` }}
       >
         <span
           className="font-mono text-[11px] font-bold leading-none tracking-[0.16em]"
@@ -278,6 +281,17 @@ function AbaDeLideranca({
           {empate ? "EMPATE" : "À FRENTE"}
         </span>
       </div>
+
+      {/* Ponta que encosta na barra: liga a aba ao lado que ela aponta. Sem
+          ela a aba ficaria flutuando e não diria a qual metade se refere. */}
+      <div
+        className="mx-auto h-0 w-0"
+        style={{
+          borderLeft: "6px solid transparent",
+          borderRight: "6px solid transparent",
+          borderTop: `6px solid ${fundo}`,
+        }}
+      />
     </motion.div>
   );
 }
