@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { horario } from "@/lib/format";
+import { dataHora, horario } from "@/lib/format";
 
 /**
  * Horário do último registro recebido do TSE.
@@ -26,10 +26,21 @@ import { horario } from "@/lib/format";
 export function MarcaDeHorario({
   totalizadoEm,
   intervaloEsperadoS,
+  final = false,
 }: {
   totalizadoEm: string | null;
   /** Cadência esperada da coleta, usada para julgar se o dado está velho. */
   intervaloEsperadoS?: number;
+  /**
+   * Apuração encerrada (`and=f` na origem).
+   *
+   * Suprime o alerta de dado velho. Numa apuração fechada o último registro é
+   * legitimamente antigo — e fica mais antigo a cada dia. Pintar isso de
+   * amarelo transformaria o estado normal de um pleito concluído em alarme
+   * permanente, que é o jeito mais rápido de ensinar quem olha o painel a
+   * ignorar a cor.
+   */
+  final?: boolean;
 }) {
   // Só após a montagem: comparar com `Date.now()` na renderização do servidor
   // produziria marcação diferente da do cliente.
@@ -54,7 +65,18 @@ export function MarcaDeHorario({
 
   // Limiar derivado da cadência configurada, não cravado: a frequência de
   // publicação do TSE varia ao longo da noite.
-  const velho = idadeS !== null && idadeS > (intervaloEsperadoS ?? 30) * 3;
+  const velho =
+    !final && idadeS !== null && idadeS > (intervaloEsperadoS ?? 30) * 3;
+
+  // Registro de outro dia mostra a data junto da hora.
+  //
+  // Só a hora seria ambígua: `12:51:05` num painel que repinta sozinho se lê
+  // como "hoje às 12:51", e o 1º turno foi totalizado três dias antes. Na
+  // noite da apuração tudo é do mesmo dia e o selo fica curto.
+  const outroDia =
+    t !== null &&
+    agora !== null &&
+    new Date(t).toDateString() !== new Date(agora).toDateString();
 
   return (
     <span
@@ -79,7 +101,7 @@ export function MarcaDeHorario({
     >
       <span style={{ color: "var(--texto-fraco)" }}>REGISTRO TSE</span>
       <span className="font-mono text-[11px] tracking-normal">
-        {horario(totalizadoEm)}
+        {outroDia ? dataHora(totalizadoEm) : horario(totalizadoEm)}
       </span>
       {idadeS !== null && (
         <span

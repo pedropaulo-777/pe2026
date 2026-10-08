@@ -139,6 +139,7 @@ export default function Painel() {
                 <MarcaDeHorario
                   totalizadoEm={resultado.totalizado_em}
                   intervaloEsperadoS={status?.intervalo_coleta_s}
+                  final={resultado.final}
                 />
               ) : undefined
             }
@@ -167,6 +168,7 @@ export default function Painel() {
                 <MarcaDeHorario
                   totalizadoEm={resultado.totalizado_em}
                   intervaloEsperadoS={status?.intervalo_coleta_s}
+                  final={resultado.final}
                 />
               ) : undefined
             }
