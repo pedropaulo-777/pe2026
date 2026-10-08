@@ -93,10 +93,27 @@ export function Evolucao({
       .domain(d3.extent(todos, (p) => p.t) as [Date, Date])
       .range([m.left, dim.w - m.right]);
 
+    // Eixo recortado na faixa dos dados, nao ancorado em zero.
+    //
+    // Com dominio de 0 a 100 os dois candidatos, que vivem entre 40 e 55%,
+    // viram duas linhas retas coladas no topo e o painel nao mostra nada --
+    // justamente a separacao entre eles, que e o que se quer observar.
+    //
+    // Recortar eixo amplia diferenca, e isso exige cuidado num painel
+    // eleitoral: por isso a janela tem minimo de 6 p.p. (dois candidatos
+    // empatados nao sao ampliados ao ponto de ruido de arredondamento parecer
+    // tendencia) e o grafico diz explicitamente que o eixo nao comeca em zero.
+    const menor = d3.min(todos, (p) => p.pct) ?? 0;
     const maior = d3.max(todos, (p) => p.pct) ?? 100;
+    const centro = (menor + maior) / 2;
+    const faixa = Math.max(maior - menor, 6);
+    const folga = faixa * 0.3;
     const y = d3
       .scaleLinear()
-      .domain([0, Math.min(100, Math.ceil(maior / 10) * 10 + 5)])
+      .domain([
+        Math.max(0, centro - faixa / 2 - folga),
+        Math.min(100, centro + faixa / 2 + folga),
+      ])
       .range([dim.h - m.bottom, m.top]);
 
     svg.attr("viewBox", `0 0 ${dim.w} ${dim.h}`);
@@ -111,9 +128,25 @@ export function Evolucao({
     svg
       .append("g")
       .attr("transform", `translate(${m.left},0)`)
-      .call(d3.axisLeft(y).ticks(3).tickFormat((v) => `${v}%`))
+      .call(
+        d3
+          .axisLeft(y)
+          .ticks(dim.h > 260 ? 6 : 3)
+          .tickFormat((v) => `${Number(v).toFixed(1).replace(".", ",")}%`),
+      )
       .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
+
+    // Aviso de eixo recortado. Fica no grafico, nao na legenda do painel:
+    // quem le a inclinacao das linhas tem de ver isso no mesmo olhar.
+    svg
+      .append("text")
+      .attr("x", m.left)
+      .attr("y", m.top + 7)
+      .attr("fill", "#5f7a68")
+      .attr("font-size", 8)
+      .attr("font-family", "ui-monospace, monospace")
+      .text("eixo recortado — não começa em zero");
 
     const linha = d3
       .line<{ t: Date; pct: number }>()

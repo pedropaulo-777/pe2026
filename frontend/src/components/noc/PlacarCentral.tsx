@@ -144,7 +144,7 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
         />
 
         <div className="flex shrink-0 items-center gap-3">
-          <CardPercentual candidato={esquerda} cor={corE} />
+          <CardPercentual candidato={esquerda} cor={corE} lado="esquerda" />
 
           <div className="w-[150px] shrink-0 text-center">
             <Origem tipo="calculo" />
@@ -172,7 +172,7 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
             )}
           </div>
 
-          <CardPercentual candidato={direita} cor={corD} />
+          <CardPercentual candidato={direita} cor={corD} lado="direita" />
         </div>
 
         <Identidade
@@ -283,17 +283,34 @@ function ReguaDaDivisao({ divisor }: { divisor: number }) {
   );
 }
 
-/** Percentual oficial do TSE, em card próprio sobre a corda. */
+/**
+ * Percentual e total de votos do candidato, em card próprio sobre a corda.
+ *
+ * Alinhamento espelhado: o card da esquerda encosta no início, o da direita no
+ * final. Os dois números ficam flagrados contra a borda externa do próprio
+ * card, de costas um para o outro, o que mantém a leitura de lados fixos que o
+ * placar usa em todo o resto.
+ *
+ * Percentual e votos são ambos do TSE. O percentual é a string publicada, sem
+ * reformatação, sobre o total de votos válidos — base diferente da corda ao
+ * fundo, que é proporção entre os dois primeiros e cálculo nosso.
+ */
 function CardPercentual({
   candidato,
   cor,
+  lado,
 }: {
   candidato: Candidato | undefined;
   cor: ReturnType<typeof corCandidato>;
+  lado: "esquerda" | "direita";
 }) {
+  const aDireita = lado === "direita";
+
   return (
     <div
-      className="shrink-0 rounded-sm px-3 py-2 text-center backdrop-blur-sm"
+      className={`shrink-0 rounded-sm px-3 py-2 backdrop-blur-sm ${
+        aDireita ? "text-right" : "text-left"
+      }`}
       style={{
         background: "rgba(0,0,0,.62)",
         border: `1px solid ${cor.forte}`,
@@ -309,6 +326,14 @@ function CardPercentual({
       <p className="mt-0.5 text-[9px] tracking-[0.14em] text-white/60">
         DOS VOTOS VÁLIDOS
       </p>
+
+      <p
+        className="mt-1.5 border-t pt-1.5 font-mono text-[25px] font-bold leading-none text-white"
+        style={{ borderColor: `${cor.forte}55` }}
+      >
+        {inteiro(candidato?.votos)}
+      </p>
+      <p className="mt-0.5 text-[9px] tracking-[0.14em] text-white/60">VOTOS</p>
     </div>
   );
 }
@@ -379,12 +404,6 @@ function Identidade({
           )}
         </p>
 
-        <p className={`mt-2 flex items-baseline gap-1.5 ${aDireita ? "justify-end" : ""}`}>
-          <span className="font-mono text-[30px] font-bold leading-none text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.95)]">
-            {inteiro(candidato.votos)}
-          </span>
-          <span className="text-[11px] tracking-wider text-white/70">VOTOS</span>
-        </p>
       </div>
     </div>
   );

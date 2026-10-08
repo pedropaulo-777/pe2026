@@ -30,6 +30,10 @@ export default function Painel() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
   const [geo, setGeo] = useState<Geo | null>(null);
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  // Largura que o mapa ocupa de fato. Enquanto for 0 o painel do mapa divide
+  // o espaço como antes; depois da primeira medida ele passa a ter a largura
+  // exata da malha, e a sobra lateral vai para a coluna da esquerda.
+  const [larguraMapa, setLarguraMapa] = useState(0);
 
   const { resultado, ufs, status, conectado, semDados, erro } =
     useNacional(ambiente);
@@ -122,9 +126,16 @@ export default function Painel() {
       )}
 
       {/* ── Corpo ──────────────────────────────────────────────────── */}
-      <div className="grid min-h-0 flex-1 grid-cols-12 grid-rows-[auto_1fr] gap-2">
-        {/* Placar central, largura total */}
-        <div className="col-span-12">
+      {/*
+        Flex, não grid de 12 colunas.
+        O mapa precisa de uma largura em pixels — a da malha projetada — e
+        fração de grade não dá isso: sobrava faixa vazia dos dois lados do
+        Brasil. Aqui o mapa fica com largura exata, a coluna da direita com
+        largura fixa, e a da esquerda absorve toda a sobra, que é o que faz o
+        painel de evolução crescer.
+      */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <div className="shrink-0">
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
@@ -156,8 +167,9 @@ export default function Painel() {
           </Moldura>
         </div>
 
-        {/* Coluna esquerda */}
-        <div className="col-span-3 flex min-h-0 flex-col gap-2">
+        <div className="flex min-h-0 flex-1 gap-2">
+        {/* Coluna esquerda — cresce com a sobra lateral do mapa */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Moldura
             titulo="TOTALIZAÇÃO"
             origem="oficial"
@@ -180,10 +192,13 @@ export default function Painel() {
             )}
           </Moldura>
 
+          {/* Absorve a altura livre da coluna: é o painel onde a leitura
+              depende de espaço, porque duas séries quase coladas num gráfico
+              baixo viram uma linha só. */}
           <Moldura
             titulo="EVOLUÇÃO PERCENTUAL"
             origem="calculo"
-            altura={176}
+            className="min-h-[280px] flex-1"
           >
             <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
           </Moldura>
@@ -191,7 +206,7 @@ export default function Painel() {
           <Moldura
             titulo="FLUXO DE COLETA"
             origem="oficial"
-            className="min-h-[140px] flex-1"
+            altura={172}
           >
             <Telemetria
               status={status}
@@ -206,7 +221,10 @@ export default function Painel() {
             isso a seção fica com altura automática, o corpo `flex-1` colapsa
             para zero e o canvas do 3D cai no tamanho padrão de 300x150 — o 2D
             disfarçava o problema porque seu SVG tem altura intrínseca. */}
-        <div className="col-span-7 flex min-h-0">
+        <div
+          className={`flex min-h-0 ${larguraMapa ? "shrink-0" : "flex-1"}`}
+          style={larguraMapa ? { width: larguraMapa } : undefined}
+        >
           <Moldura
             titulo="MONITORAMENTO POR UNIDADE DA FEDERAÇÃO"
             origem="oficial"
@@ -221,6 +239,7 @@ export default function Painel() {
                 ufs={ufs}
                 selecionada={selecionada}
                 onSelecionar={alternarUf}
+                onLarguraNatural={setLarguraMapa}
               />
             )}
 
@@ -241,8 +260,9 @@ export default function Painel() {
           </Moldura>
         </div>
 
-        {/* Coluna direita */}
-        <div className="col-span-2 flex min-h-0 flex-col gap-2">
+        {/* Coluna direita — largura fixa: é lista e KPI, não ganha nada com
+            espaço extra, e deixar a sobra aqui tiraria do mapa e da evolução. */}
+        <div className="flex w-[300px] shrink-0 flex-col gap-2">
           <Moldura
             titulo="VELOCIDADE DA APURAÇÃO"
             origem="calculo"
@@ -267,6 +287,7 @@ export default function Painel() {
               onSelecionar={alternarUf}
             />
           </Moldura>
+        </div>
         </div>
       </div>
     </main>

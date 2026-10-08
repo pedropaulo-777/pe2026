@@ -12,6 +12,31 @@ import { CamadaDeVoos, useVoosDeVotos } from "./VooDeVotos";
 type Pulso = { id: number; x: number; y: number; cor: string };
 
 /**
+ * Razão largura/altura que a malha ocupa de fato quando desenhada.
+ *
+ * O Brasil é um pouco mais alto que largo em Mercator, então um painel largo
+ * sobra nas laterais: `fitSize` centraliza a projeção e deixa faixas vazias
+ * dos dois lados. Com esta razão a moldura pode ser estreitada até o tamanho
+ * do mapa, sem mexer na altura.
+ *
+ * Medido projetando a malha numa caixa quadrada e lendo o retângulo que ela
+ * realmente preencheu — não dá para deduzir isso dos limites em graus, porque
+ * Mercator distorce a latitude.
+ */
+export function aspectoDaMalha(geo: Geo): number {
+  const projecao = d3.geoMercator().fitExtent(
+    [
+      [0, 0],
+      [1000, 1000],
+    ],
+    geo as never,
+  );
+  const [[x0, y0], [x1, y1]] = d3.geoPath(projecao).bounds(geo as never);
+  const altura = y1 - y0;
+  return altura > 0 ? (x1 - x0) / altura : 1;
+}
+
+/**
  * Mapa de monitoramento.
  *
  * Passar o mouse sobre um estado mostra o resumo imediatamente, sem clique.
@@ -27,11 +52,20 @@ export function MapaNOC({
   ufs,
   selecionada,
   onSelecionar,
+  onLarguraNatural,
 }: {
   geo: Geo;
   ufs: Map<string, ResumoUf>;
   selecionada: string | null;
   onSelecionar: (sigla: string) => void;
+  /**
+   * Informa a largura que o mapa ocupa na altura disponível.
+   *
+   * Derivada SÓ da altura, de propósito: se dependesse da largura observada,
+   * o pai ajustaria a largura, o observador reagiria e a medida oscilaria sem
+   * convergir.
+   */
+  onLarguraNatural?: (largura: number) => void;
 }) {
   const caixaRef = useRef<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ w: 640, h: 440 });
@@ -53,6 +87,12 @@ export function MapaNOC({
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
+
+  const aspecto = useMemo(() => aspectoDaMalha(geo), [geo]);
+
+  useEffect(() => {
+    onLarguraNatural?.(Math.round(dim.h * aspecto));
+  }, [dim.h, aspecto, onLarguraNatural]);
 
   const caminhos = useMemo(() => {
     const projecao = d3.geoMercator().fitSize([dim.w, dim.h], geo as never);
