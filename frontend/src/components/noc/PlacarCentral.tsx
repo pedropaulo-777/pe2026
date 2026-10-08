@@ -106,6 +106,10 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
 
   const corBloco = corCandidato(bloco?.numero);
 
+  // Mesma leitura da aba: quem tem mais votos entre os dois da corda.
+  const empate = vE === vD;
+  const lideraEsquerda = vE > vD;
+
   return (
     <div className="relative h-full overflow-hidden">
       {/* ── Cabo de guerra: fundo do banner inteiro ──────────────── */}
@@ -130,6 +134,25 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
 
       {/* Véu escuro: garante contraste do texto sobre as duas cores. */}
       <div className="absolute inset-0 bg-black/45" />
+
+      {/* Banho verde atrás do card de quem está à frente.
+          Mais forte na ponta onde fica a foto e some ao chegar na divisão, de
+          modo que a metade líder inteira fica marcada sem que a borda do
+          banho vire uma segunda divisória disputando com a verdadeira.
+          Verde pela mesma razão da aba: sinal da interface, não cor de
+          candidato. Sobre a corda com véu escuro ele lê como brilho, não como
+          troca de cor. Empate não recebe banho — não há lado a marcar. */}
+      {!empate && (
+        <motion.div
+          className="pointer-events-none absolute inset-y-0"
+          style={{
+            [lideraEsquerda ? "left" : "right"]: 0,
+            background: `linear-gradient(${lideraEsquerda ? 90 : 270}deg, ${VERDE_ABA}4d 0%, ${VERDE_ABA}1f 52%, transparent 100%)`,
+          }}
+          animate={{ width: `${lideraEsquerda ? divisor : 100 - divisor}%` }}
+          transition={{ type: "spring", stiffness: 55, damping: 18 }}
+        />
+      )}
 
       {/* Única marca fixa: o centro, em preto. A divisão móvel não recebe
           marcador — a mudança de cor já a indica. */}
