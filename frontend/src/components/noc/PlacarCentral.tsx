@@ -198,6 +198,23 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
 }
 
 /**
+ * Verde da aba de liderança.
+ *
+ * Deliberadamente fora da paleta dos candidatos (13 vermelho, 22 azul): a aba
+ * é sinal da interface, não cor de quem recebeu voto. Vestida com a cor do
+ * líder, ela seria mais uma superfície colorida sobre a corda já colorida, e
+ * justamente no empate — quando as duas metades quase se igualam — é quando
+ * ela precisa saltar.
+ *
+ * Valor fixo, não token de tema, pela mesma razão das cores dos candidatos:
+ * fica sobre a corda com véu escuro nos dois temas, e preto sobre verde vivo
+ * se lê em ambos. `--verde-claro` escurece no tema claro e o texto preto
+ * perderia contraste.
+ */
+const VERDE_ABA = "#2ee57a";
+const VERDE_ABA_BORDA = "#009739";
+
+/**
  * Aba de liderança, no topo do cabo de guerra.
  *
  * Fica sobre a metade de quem tem mais votos, escrito "À FRENTE". Existe
@@ -232,13 +249,6 @@ function AbaDeLideranca({
 
   const empate = votosEsquerda === votosDireita;
   const lideraEsquerda = votosEsquerda > votosDireita;
-  const numero = empate
-    ? undefined
-    : lideraEsquerda
-      ? numeroEsquerda
-      : numeroDireita;
-  const cor = corCandidato(numero);
-
   // Meio da faixa do líder. No empate, o próprio centro.
   const posicao = empate
     ? 50
@@ -254,16 +264,16 @@ function AbaDeLideranca({
       aria-hidden
     >
       <div
-        className="flex items-center gap-1 rounded-b-md px-2.5 py-[3px] shadow-[0_2px_10px_rgba(0,0,0,.75)]"
+        className="flex items-center gap-1 rounded-b-md px-[13px] py-[3.5px] shadow-[0_2px_12px_rgba(0,0,0,.8)]"
         style={{
-          background: empate ? "#111" : cor.forte,
-          border: `1px solid ${empate ? "#555" : cor.forte}`,
+          background: empate ? "#111" : VERDE_ABA,
+          border: `1px solid ${empate ? "#555" : VERDE_ABA_BORDA}`,
           borderTop: "none",
         }}
       >
         <span
-          className="font-mono text-[10px] font-bold leading-none tracking-[0.16em]"
-          style={{ color: empate ? "#d8ecf5" : "#000" }}
+          className="font-mono text-[11px] font-bold leading-none tracking-[0.16em]"
+          style={{ color: empate ? "#d8ecf5" : "#04140a" }}
         >
           {empate ? "EMPATE" : "À FRENTE"}
         </span>
