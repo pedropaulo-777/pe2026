@@ -181,6 +181,104 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           lado="direita"
         />
       </div>
+
+      {/* Depois do conteúdo, de propósito: a régua tem de ficar por cima dos
+          cards, senão a marca do centro desaparece justamente no empate, que é
+          quando ela importa. */}
+      <ReguaDaDivisao divisor={divisor} />
+    </div>
+  );
+}
+
+/**
+ * Régua do centro da corda.
+ *
+ * Marca os 50% por fora — acima e abaixo da corda — com seta e traços de
+ * escala. Não marca a divisão móvel: essa é o encontro das duas cores, e a
+ * distância entre ele e a seta **é** a vantagem, em pontos percentuais
+ * diretos, porque a corda mapeia 1 p.p. da disputa em 1% da largura.
+ *
+ * Existe porque numa disputa apertada a linha preta do centro e o encontro das
+ * cores caem a um ponto de distância um do outro: sobrepostos, nenhum dos dois
+ * se lê, e o painel perdia exatamente a informação mais disputada da noite.
+ *
+ * Os traços menores estão a ±2 e ±5 p.p. do centro. É escala, não dado do TSE:
+ * a corda é proporção entre os dois primeiros colocados, calculada por nós.
+ */
+function ReguaDaDivisao({ divisor }: { divisor: number }) {
+  const escala = [-5, -2, 2, 5];
+  // Halo claro: a seta é preta e passa por cima de vermelho, azul e, no tema
+  // claro, de fundo claro. Sem o contorno ela desaparece em algum desses.
+  const halo = "drop-shadow(0 0 1.5px rgba(255,255,255,.95))";
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20" aria-hidden>
+      {escala.map((m) => (
+        <span key={`t${m}`}>
+          <span
+            className="absolute top-0 w-px"
+            style={{
+              left: `${50 + m}%`,
+              height: Math.abs(m) === 5 ? 9 : 6,
+              background: "rgba(255,255,255,.6)",
+            }}
+          />
+          <span
+            className="absolute bottom-0 w-px"
+            style={{
+              left: `${50 + m}%`,
+              height: Math.abs(m) === 5 ? 9 : 6,
+              background: "rgba(255,255,255,.6)",
+            }}
+          />
+        </span>
+      ))}
+
+      {/* Setas do centro, apontando para a corda. */}
+      <span
+        className="absolute top-0 -translate-x-1/2"
+        style={{
+          left: "50%",
+          width: 0,
+          height: 0,
+          borderLeft: "6px solid transparent",
+          borderRight: "6px solid transparent",
+          borderTop: "9px solid #000",
+          filter: halo,
+        }}
+      />
+      <span
+        className="absolute bottom-0 -translate-x-1/2"
+        style={{
+          left: "50%",
+          width: 0,
+          height: 0,
+          borderLeft: "6px solid transparent",
+          borderRight: "6px solid transparent",
+          borderBottom: "9px solid #000",
+          filter: halo,
+        }}
+      />
+
+      {/* Rótulo do centro, no rodapé da corda. */}
+      <span
+        className="absolute bottom-[11px] -translate-x-1/2 font-mono text-[8px] font-bold tracking-[0.1em] text-white/80"
+        style={{ left: "50%", textShadow: "0 1px 3px rgba(0,0,0,.95)" }}
+      >
+        50%
+      </span>
+
+      {/* Ponteiros da divisão móvel, nas bordas, encostados na régua.
+          Ficam em branco translúcido para não competir com a cor de nenhum
+          candidato: a cor ali já é a resposta, o ponteiro só diz onde olhar. */}
+      <span
+        className="absolute top-0 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-white/90"
+        style={{ left: `${divisor}%`, boxShadow: "0 0 4px rgba(255,255,255,.9)" }}
+      />
+      <span
+        className="absolute bottom-0 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-white/90"
+        style={{ left: `${divisor}%`, boxShadow: "0 0 4px rgba(255,255,255,.9)" }}
+      />
     </div>
   );
 }
