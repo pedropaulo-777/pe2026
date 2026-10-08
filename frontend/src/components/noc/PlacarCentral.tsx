@@ -135,24 +135,6 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
       {/* Véu escuro: garante contraste do texto sobre as duas cores. */}
       <div className="absolute inset-0 bg-black/45" />
 
-      {/* Banho verde atrás do card de quem está à frente.
-          Mais forte na ponta onde fica a foto e some ao chegar na divisão, de
-          modo que a metade líder inteira fica marcada sem que a borda do
-          banho vire uma segunda divisória disputando com a verdadeira.
-          Verde pela mesma razão da aba: sinal da interface, não cor de
-          candidato. Sobre a corda com véu escuro ele lê como brilho, não como
-          troca de cor. Empate não recebe banho — não há lado a marcar. */}
-      {!empate && (
-        <motion.div
-          className="pointer-events-none absolute inset-y-0"
-          style={{
-            [lideraEsquerda ? "left" : "right"]: 0,
-            background: `linear-gradient(${lideraEsquerda ? 90 : 270}deg, ${VERDE_ABA}4d 0%, ${VERDE_ABA}1f 52%, transparent 100%)`,
-          }}
-          animate={{ width: `${lideraEsquerda ? divisor : 100 - divisor}%` }}
-          transition={{ type: "spring", stiffness: 55, damping: 18 }}
-        />
-      )}
 
       {/* Única marca fixa: o centro, em preto. A divisão móvel não recebe
           marcador — a mudança de cor já a indica. */}
@@ -182,7 +164,12 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
         />
 
         <div className="flex shrink-0 items-center gap-3">
-          <CardPercentual candidato={esquerda} cor={corE} lado="esquerda" />
+          <CardPercentual
+            candidato={esquerda}
+            cor={corE}
+            lado="esquerda"
+            lider={!empate && lideraEsquerda}
+          />
 
           <div className="w-[150px] shrink-0 text-center">
             <Origem tipo="calculo" />
@@ -210,7 +197,12 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
             )}
           </div>
 
-          <CardPercentual candidato={direita} cor={corD} lado="direita" />
+          <CardPercentual
+            candidato={direita}
+            cor={corD}
+            lado="direita"
+            lider={!empate && !lideraEsquerda}
+          />
         </div>
 
         <Identidade
@@ -428,12 +420,32 @@ function CardPercentual({
   candidato,
   cor,
   lado,
+  lider = false,
 }: {
   candidato: Candidato | undefined;
   cor: ReturnType<typeof corCandidato>;
   lado: "esquerda" | "direita";
+  /** Tem mais votos que o outro. Pinta o fundo do card de verde. */
+  lider?: boolean;
 }) {
   const aDireita = lado === "direita";
+
+  // Fundo verde do card de quem está à frente, em degradê até transparente.
+  //
+  // Em camadas sobre a base escura, não no lugar dela: o percentual é o maior
+  // número do painel e perderia contraste se o fundo ficasse translúcido na
+  // ponta onde o degradê se apaga.
+  //
+  // O verde parte da borda externa — o lado do próprio candidato — e se
+  // apaga em direção ao centro, de modo que a marca cresce do lado de quem
+  // lidera para dentro.
+  //
+  // Verde pela mesma razão da aba: é sinal da interface, não cor de
+  // candidato. A borda e o percentual continuam na cor do candidato, que é
+  // identidade e não muda com a disputa.
+  const fundo = lider
+    ? `linear-gradient(${aDireita ? 270 : 90}deg, ${VERDE_ABA}59 0%, ${VERDE_ABA}24 46%, transparent 86%), rgba(0,0,0,.72)`
+    : "rgba(0,0,0,.62)";
 
   return (
     <div
@@ -441,7 +453,10 @@ function CardPercentual({
         aDireita ? "text-right" : "text-left"
       }`}
       style={{
-        background: "rgba(0,0,0,.62)",
+        background: fundo,
+        // Borda e brilho seguem o candidato mesmo no card do líder: são
+        // identidade, e trocá-las por verde apagaria de qual candidato é o
+        // card justamente onde o olho para primeiro.
         border: `1px solid ${cor.forte}`,
         boxShadow: `0 0 24px -8px ${cor.forte}`,
       }}
