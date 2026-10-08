@@ -186,7 +186,89 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           cards, senão a marca do centro desaparece justamente no empate, que é
           quando ela importa. */}
       <ReguaDaDivisao divisor={divisor} />
+      <AbaDeLideranca
+        divisor={divisor}
+        votosEsquerda={vE}
+        votosDireita={vD}
+        numeroEsquerda={esquerda?.numero}
+        numeroDireita={direita?.numero}
+      />
     </div>
+  );
+}
+
+/**
+ * Aba de liderança, no topo do cabo de guerra.
+ *
+ * Fica sobre a metade de quem tem mais votos, escrito "À FRENTE". Existe
+ * porque numa disputa apertada a divisão da corda cai quase sobre a marca do
+ * centro, e aí a corda deixa de responder a pergunta mais simples do painel:
+ * quem está na frente. A régua mostra o quanto; a aba mostra de quem.
+ *
+ * Centrada na metade do lado líder, e não junto à divisão, porque colada ao
+ * centro ela voltaria a depender de distinguir dois pontos vizinhos — o
+ * problema que ela resolve.
+ *
+ * Empate exato não ganha líder: a aba vira neutra e diz "EMPATE". Apontar um
+ * lado com diferença zero seria afirmar o que o dado não diz.
+ *
+ * A comparação é entre os dois mesmos candidatos que formam a corda, pelos
+ * votos publicados pelo TSE. É leitura direta, não projeção.
+ */
+function AbaDeLideranca({
+  divisor,
+  votosEsquerda,
+  votosDireita,
+  numeroEsquerda,
+  numeroDireita,
+}: {
+  divisor: number;
+  votosEsquerda: number;
+  votosDireita: number;
+  numeroEsquerda?: string;
+  numeroDireita?: string;
+}) {
+  if (votosEsquerda === 0 && votosDireita === 0) return null;
+
+  const empate = votosEsquerda === votosDireita;
+  const lideraEsquerda = votosEsquerda > votosDireita;
+  const numero = empate
+    ? undefined
+    : lideraEsquerda
+      ? numeroEsquerda
+      : numeroDireita;
+  const cor = corCandidato(numero);
+
+  // Meio da faixa do líder. No empate, o próprio centro.
+  const posicao = empate
+    ? 50
+    : lideraEsquerda
+      ? divisor / 2
+      : divisor + (100 - divisor) / 2;
+
+  return (
+    <motion.div
+      className="pointer-events-none absolute top-0 z-30 -translate-x-1/2"
+      animate={{ left: `${posicao}%` }}
+      transition={{ type: "spring", stiffness: 55, damping: 18 }}
+      aria-hidden
+    >
+      <div
+        className="flex items-center gap-1 rounded-b-md px-2.5 py-[3px] shadow-[0_2px_10px_rgba(0,0,0,.75)]"
+        style={{
+          background: empate ? "#111" : cor.forte,
+          border: `1px solid ${empate ? "#555" : cor.forte}`,
+          borderTop: "none",
+        }}
+      >
+        <span
+          className="font-mono text-[10px] font-bold leading-none tracking-[0.16em]"
+          style={{ color: empate ? "#d8ecf5" : "#000" }}
+        >
+          {empate ? "EMPATE" : "À FRENTE"}
+        </span>
+      </div>
+    </motion.div>
   );
 }
 

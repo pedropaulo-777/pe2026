@@ -274,9 +274,10 @@ pre {
   will-change: offset-distance, opacity;
 }
 
+/* Rastro discreto: diz de onde o lote saiu, nao disputa com a malha. */
 @keyframes rastro {
-  0%   { stroke-dasharray: 0 1400; opacity: 0.42; }
-  70%  { opacity: 0.26; }
+  0%   { stroke-dasharray: 0 1400; opacity: 0.30; }
+  70%  { opacity: 0.16; }
   100% { stroke-dasharray: 1400 0; opacity: 0; }
 }
 .rastro-voo {

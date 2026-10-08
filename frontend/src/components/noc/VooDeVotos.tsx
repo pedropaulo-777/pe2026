@@ -58,12 +58,19 @@ export function useVoosDeVotos(
     const agora = performance.now();
     const intervalo = instanteAnterior.current ? agora - instanteAnterior.current : 6000;
     instanteAnterior.current = agora;
-    const janela = Math.min(Math.max(intervalo * 0.58, 900), 5200) / 1000;
-    // Duracao tambem derivada do intervalo: `janela + duracao` precisa caber
-    // dentro de um bloco, senao as geracoes se sobrepoem e o mapa passa a
-    // exibir dois blocos ao mesmo tempo -- o que faz o numero de pacotes
-    // dobrar e desfaz a leitura de "um voo por estado por bloco".
-    const duracaoBase = Math.min(Math.max((intervalo / 1000) * 0.34, 1.1), 3.2);
+    // Janela larga: 62% do bloco, contra 58% antes, e teto de 9s em vez de
+    // 5,2s. O intervalo observado passa de 9s e o teto antigo desperdicava
+    // mais de um terco dele, comprimindo as partidas sem necessidade.
+    const janela = Math.min(Math.max(intervalo * 0.62, 1200), 9000) / 1000;
+    // Duracao tambem derivada do intervalo, e mais curta que antes: menos
+    // tempo no ar e menos pacotes coexistindo.
+    //
+    // `janela + duracao` precisa caber dentro de um bloco, senao as geracoes
+    // se sobrepoem e o mapa exibe dois blocos ao mesmo tempo -- o que dobra o
+    // numero de pacotes e desfaz a leitura de "um voo por estado por bloco".
+    // Com 0,62 de janela e 1,15 x 0,22 de duracao, o pior caso usa 87% do
+    // bloco.
+    const duracaoBase = Math.min(Math.max((intervalo / 1000) * 0.22, 1.2), 2.6);
 
     // Primeira passagem: descobre os lotes do bloco.
     //
@@ -112,9 +119,22 @@ export function useVoosDeVotos(
     const maiorLote = Math.max(...lotes.map((l) => l.delta), 1);
     const peso = (delta: number) => Math.sqrt(delta / maiorLote);
 
+    // Partidas espalhadas por igual na janela, não sorteadas.
+    //
+    // Atraso aleatório uniforme agrupa por azar: alguns instantes recebiam
+    // vários pacotes e outros nenhum, e o resultado lia como salva em vez de
+    // fluxo. Distribuir em fatias iguais garante espaçamento parelho, e um
+    // tremor de até 40% da fatia tira a cadência de metrônomo sem desfazer a
+    // regularidade.
+    //
+    // Ordenado por lote decrescente: numa apuração real os municípios
+    // maiores totalizam em lotes que chegam primeiro.
+    lotes.sort((a, b) => b.delta - a.delta);
+    const fatia = janela / Math.max(lotes.length, 1);
+
     const novos: Voo[] = [];
 
-    for (const { centro, numero, delta } of lotes) {
+    for (const [i, { centro, numero, delta }] of lotes.entries()) {
       const paraEsquerda = numero === "13";
       // Destino: canto superior do lado do candidato, onde fica a foto dele.
       const x2 = paraEsquerda ? -30 : largura + 30;
@@ -132,19 +152,13 @@ export function useVoosDeVotos(
         x1: centro[0],
         y1: centro[1],
         cor: corCandidato(numero).forte,
-        // 8 a 20 px. Generoso de proposito: num painel de parede visto de
-        // longe, pacote pequeno demais simplesmente nao e percebido -- e o
-        // mapa encolheu de 761 para 678 px quando a moldura passou a abracar a
-        // malha, o que deixou tudo ali 11% menor.
-        espessura: 8 + peso(delta) * 12,
+        // 7 a 16 px. O que importa e a dispersao, nao o tamanho absoluto: e
+        // ela que faz o maior lote do bloco se distinguir dos outros.
+        espessura: 7 + peso(delta) * 9,
         // Lento o bastante para a trajetoria ser lida, nao apenas notada.
         duracao: duracaoBase * (0.85 + Math.random() * 0.3),
-        // Partida espalhada na janela do bloco. Lotes grandes saem antes:
-        // numa apuracao real, os municipios maiores totalizam em lotes que
-        // chegam primeiro, e o escalonamento acompanha isso em vez de ser
-        // puramente aleatorio.
-        atraso:
-          Math.random() * janela * 0.72 + (1 - peso(delta)) * janela * 0.28,
+        // Fatia propria na janela, com tremor dentro dela.
+        atraso: Math.max(0, i * fatia + (Math.random() - 0.5) * fatia * 0.8),
         votos: delta,
       });
     }
@@ -211,7 +225,10 @@ export function CamadaDeVoos({
             d={v.caminho}
             fill="none"
             stroke={v.cor}
-            strokeWidth={v.espessura * 0.42}
+            /* Traço fino, 1,2 a 2,2 px. Antes era 0,42 da espessura do pacote
+               — até 8 px — e o rastro competia com a malha do mapa em vez de
+               apenas indicar de onde o lote saiu. */
+            strokeWidth={Math.max(1.2, v.espessura * 0.14)}
             strokeLinecap="round"
             className="rastro-voo"
             style={{
