@@ -129,25 +129,13 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
               {inteiro(vD)}
             </span>
 
-            {/* Marca do empate. */}
-            <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--amarelo)] opacity-50" />
+            {/* Marca do empate: risca fixa em 50%, preta. */}
+            <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-black" />
 
-            {/* Halo permanente na divisão: deixa o ponto de corte legível
-                mesmo entre atualizações. */}
+            {/* Nó da corda: a divisão real, sem aura. O halo permanente que
+                ficava aqui competia com os numeros dentro da barra. */}
             <motion.div
-              className="pointer-events-none absolute top-1/2 h-full w-[26px] -translate-x-1/2 -translate-y-1/2"
-              style={{
-                background:
-                  "radial-gradient(ellipse at center, rgba(255,255,255,.55), transparent 70%)",
-              }}
-              animate={{ left: `${divisor}%` }}
-              transition={{ type: "spring", stiffness: 60, damping: 18 }}
-            />
-
-            {/* Nó da corda. */}
-            <motion.div
-              className="absolute top-1/2 h-[38px] w-[3px] -translate-x-1/2 -translate-y-1/2 bg-[var(--amarelo)]"
-              style={{ boxShadow: "0 0 12px var(--amarelo)" }}
+              className="absolute top-1/2 h-[38px] w-[3px] -translate-x-1/2 -translate-y-1/2 bg-black"
               animate={{ left: `${divisor}%` }}
               transition={{ type: "spring", stiffness: 60, damping: 18 }}
             />
