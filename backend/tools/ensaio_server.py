@@ -99,12 +99,15 @@ def vies(uf: str) -> Decimal:
     Imita a ordem de chegada das regioes, causa benigna mais comum de variacao
     brusca durante a apuracao.
     """
-    bruto = _semente("brasil" if uf == "br" else uf) % 17 - 8
-    # Nunca zero: vies nulo faria os percentuais sinteticos coincidirem com os
-    # oficiais, e o ensaio nao exercitaria grafico de evolucao nem troca de
-    # lideranca -- que e justamente o que ele precisa testar.
-    if bruto == 0:
-        bruto = 5
+    # Faixa larga de proposito. Numa apuracao real os primeiros boletins vem de
+    # regioes que nao representam o pais, e o placar so converge perto do fim.
+    # Com vies pequeno os percentuais ficam praticamente colados no resultado
+    # final desde o primeiro ciclo, e o ensaio nao exercita grafico de evolucao,
+    # virada de lideranca nem a futura camada estatistica.
+    bruto = _semente("brasil" if uf == "br" else uf) % 41 - 20
+    # Nunca zero: vies nulo faria o sintetico coincidir com o oficial.
+    if abs(bruto) < 6:
+        bruto = 12 if bruto >= 0 else -12
     return Decimal(bruto) / Decimal(100)
 
 

@@ -1,0 +1,32 @@
+[Unit]
+Description=Painel Eleitoral - collector do ensaio
+After=network-online.target postgresql.service painel-ensaio-server.service
+Wants=network-online.target postgresql.service painel-ensaio-server.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pp
+Group=pp
+WorkingDirectory=/home/pp/pe2026/backend
+EnvironmentFile=/home/pp/pe2026/backend/.env
+EnvironmentFile=/home/pp/pe2026/backend/.env.ensaio
+ExecStart=/home/pp/pe2026/backend/.venv/bin/python -m painel.collector.runner
+
+Restart=always
+RestartSec=10
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/pp/pe2026/var
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=painel-ensaio-collector
+
+[Install]
+WantedBy=multi-user.target

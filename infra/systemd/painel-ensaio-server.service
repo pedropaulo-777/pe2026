@@ -1,0 +1,36 @@
+[Unit]
+Description=Painel Eleitoral - servidor de ensaio (dado sintetico)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pp
+Group=pp
+WorkingDirectory=/home/pp/pe2026/backend
+# Duracao de um ciclo completo de 0 a 100% da totalizacao sintetica.
+Environment=ENSAIO_DURACAO=3600
+ExecStart=/home/pp/pe2026/backend/.venv/bin/python tools/ensaio_server.py \
+          --payloads /home/pp/pe2026/var/raw/oficial/6257 \
+          --config /home/pp/pe2026/backend/tests/fixtures/tse/ele-c.json \
+          --duracao ${ENSAIO_DURACAO} --porta 8099
+
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=20
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=painel-ensaio-server
+
+[Install]
+WantedBy=multi-user.target

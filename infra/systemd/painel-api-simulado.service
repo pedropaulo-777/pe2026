@@ -1,0 +1,33 @@
+[Unit]
+Description=Painel Eleitoral - API do ambiente simulado (schema ensaio)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pp
+Group=pp
+WorkingDirectory=/home/pp/pe2026/backend
+EnvironmentFile=/home/pp/pe2026/backend/.env
+EnvironmentFile=/home/pp/pe2026/backend/.env.ensaio
+Environment=TSE_ELEICAO=6257
+ExecStart=/home/pp/pe2026/backend/.venv/bin/uvicorn painel.api.main:app \
+          --host 127.0.0.1 --port 8001 --proxy-headers --log-level warning
+
+Restart=always
+RestartSec=5
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=painel-api-simulado
+
+[Install]
+WantedBy=multi-user.target

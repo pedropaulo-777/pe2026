@@ -131,7 +131,7 @@ export default function Painel() {
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
             varredura
-            altura={168}
+            altura={196}
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />

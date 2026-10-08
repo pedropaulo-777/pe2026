@@ -146,8 +146,8 @@ function Identidade({
       }`}
     >
       <div
-        className="relative h-[108px] w-[86px] shrink-0 overflow-hidden rounded-sm"
-        style={{ border: `2px solid ${cor.cor}`, boxShadow: `0 0 20px ${cor.fraca}` }}
+        className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-sm"
+        style={{ border: `2px solid ${cor.cor}`, boxShadow: `0 0 28px ${cor.fraca}` }}
       >
         {foto ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -161,7 +161,7 @@ function Identidade({
           </div>
         )}
         <span
-          className="absolute bottom-0 left-0 right-0 text-center font-mono text-[11px] font-bold"
+          className="absolute bottom-0 left-0 right-0 text-center font-mono text-[14px] font-bold"
           style={{ background: cor.cor, color: "#fff" }}
         >
           {candidato.numero}
@@ -170,30 +170,38 @@ function Identidade({
 
       <div className="min-w-0">
         <h3
-          className="truncate text-[26px] font-bold leading-none tracking-tight"
+          className="truncate text-[34px] font-bold leading-none tracking-tight"
           style={{ color: cor.forte }}
         >
           {nome}
         </h3>
-        <p
-          className={`mt-1.5 flex items-center gap-1.5 ${aDireita ? "justify-end" : ""}`}
-        >
+
+        <p className={`mt-1.5 flex items-center gap-2 ${aDireita ? "justify-end" : ""}`}>
           <span
-            className="rounded-sm px-1.5 py-px font-mono text-[11px] font-bold"
+            className="rounded-sm px-1.5 py-0.5 font-mono text-[12px] font-bold"
             style={{ background: cor.cor, color: "#fff" }}
           >
             {candidato.partido}
           </span>
-          <span className="font-mono text-[13px] text-[var(--texto)]">
+          {candidato.situacao && (
+            <span className="truncate text-[11px] text-[var(--texto-fraco)]">
+              {candidato.situacao}
+            </span>
+          )}
+        </p>
+
+        {/* Total de votos em destaque: é o número absoluto da apuração, e o
+            percentual ao centro já cobre a leitura relativa. */}
+        <p
+          className={`mt-2 flex items-baseline gap-1.5 ${aDireita ? "justify-end" : ""}`}
+        >
+          <span className="font-mono text-[30px] font-bold leading-none text-[var(--texto)]">
             {inteiro(candidato.votos)}
           </span>
-          <span className="text-[11px] text-[var(--texto-fraco)]">votos</span>
+          <span className="text-[11px] tracking-wider text-[var(--texto-fraco)]">
+            VOTOS
+          </span>
         </p>
-        {candidato.situacao && (
-          <p className="mt-0.5 truncate text-[10px] text-[var(--texto-fraco)]">
-            {candidato.situacao}
-          </p>
-        )}
       </div>
     </div>
   );
