@@ -7,14 +7,18 @@
 
 export const TEMA = {
   fundo: "#000000",
-  fundoCartao: "#060a08",
-  borda: "#13311f",
-  bordaViva: "#009739",
+  fundoCartao: "#03080c",
+  borda: "#0f2b3a",
+  bordaViva: "#22b8e6",
+  /** Cromacao estrutural. Ciano, nao o azul do candidato 22. */
+  azul: "#22b8e6",
+  azulClaro: "#6fdcff",
   amarelo: "#ffdf00",
+  /** Reservado a indicadores de saude e a barra de totalizacao. */
   verde: "#009739",
   verdeClaro: "#2ee57a",
-  texto: "#dbf0e2",
-  textoFraco: "#5f7a68",
+  texto: "#d8ecf5",
+  textoFraco: "#5d7f90",
 } as const;
 
 /**

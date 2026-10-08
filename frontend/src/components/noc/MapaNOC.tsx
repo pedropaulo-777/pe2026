@@ -186,7 +186,7 @@ export function MapaNOC({
 
       {resumo && (
         <div
-          className="entra pointer-events-none absolute z-10 w-[210px] border border-[var(--verde)] bg-black/95 p-2 text-[11px] shadow-[0_0_18px_rgba(0,151,57,.35)]"
+          className="entra pointer-events-none absolute z-10 w-[210px] border border-[var(--azul)] bg-black/95 p-2 text-[11px] shadow-[0_0_18px_rgba(34,184,230,.35)]"
           style={{
             left: Math.min(cursor.x + 14, dim.w - 220),
             top: Math.min(cursor.y + 14, dim.h - 120),

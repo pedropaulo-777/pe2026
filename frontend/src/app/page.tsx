@@ -106,7 +106,7 @@ export default function Painel() {
                   ambiente.id === a.id
                     ? a.sintetico
                       ? "bg-[#4a3b00] text-[var(--amarelo)]"
-                      : "bg-[var(--verde)] text-black"
+                      : "bg-[var(--azul)] text-black"
                     : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
                 }`}
               >
@@ -202,7 +202,7 @@ export default function Painel() {
                     aria-pressed={modo === m}
                     className={`px-2 py-0.5 font-mono text-[10px] ${
                       modo === m
-                        ? "bg-[var(--verde)] text-black"
+                        ? "bg-[var(--azul)] text-black"
                         : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
                     }`}
                   >
@@ -231,7 +231,7 @@ export default function Painel() {
             )}
 
             {detalhe && (
-              <div className="entra absolute bottom-2 left-2 border border-[var(--verde)] bg-black/92 px-2 py-1.5 text-[11px]">
+              <div className="entra absolute bottom-2 left-2 border border-[var(--azul)] bg-black/92 px-2 py-1.5 text-[11px]">
                 <strong className="font-mono text-[var(--amarelo)]">
                   {detalhe.uf.toUpperCase()}
                 </strong>{" "}

@@ -8,14 +8,20 @@
 :root {
   color-scheme: dark;
   --fundo: #000000;
-  --cartao: #060a08;
-  --borda: #13311f;
-  --borda-viva: #009739;
+  --cartao: #03080c;
+  /* Cromacao estrutural em azul ciano. Nao e o azul do candidato 22
+     (#1f6feb): se a moldura usasse a cor de um candidato, a propria interface
+     passaria a parecer informacao sobre a disputa. */
+  --borda: #0f2b3a;
+  --borda-viva: #22b8e6;
+  --azul: #22b8e6;
+  --azul-claro: #6fdcff;
   --amarelo: #ffdf00;
+  /* Verde fica reservado a indicadores de saude e a barra de totalizacao. */
   --verde: #009739;
   --verde-claro: #2ee57a;
-  --texto: #dbf0e2;
-  --texto-fraco: #5f7a68;
+  --texto: #d8ecf5;
+  --texto-fraco: #5d7f90;
 }
 
 body {
@@ -27,8 +33,8 @@ body {
 /* Grade de fundo, como console de operação. */
 .grade-noc {
   background-image:
-    linear-gradient(rgba(0, 151, 57, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 151, 57, 0.055) 1px, transparent 1px);
+    linear-gradient(rgba(34, 184, 230, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 184, 230, 0.05) 1px, transparent 1px);
   background-size: 44px 44px;
 }
 
@@ -37,7 +43,7 @@ body {
   position: relative;
   /* Levemente translucido: deixa a camada de comunicacoes aparecer por tras
      sem comprometer a leitura dos numeros. */
-  background: rgba(6, 10, 8, 0.80);
+  background: rgba(3, 8, 12, 0.80);
   border: 1px solid var(--borda);
   backdrop-filter: blur(1px);
 }
@@ -47,7 +53,7 @@ body {
   position: absolute;
   width: 11px;
   height: 11px;
-  border-color: var(--verde);
+  border-color: var(--azul);
   border-style: solid;
   pointer-events: none;
 }
@@ -84,7 +90,7 @@ body {
   background: linear-gradient(
     to bottom,
     transparent,
-    rgba(0, 151, 57, 0.07),
+    rgba(34, 184, 230, 0.07),
     transparent
   );
   animation: varredura 7s linear infinite;
@@ -120,6 +126,27 @@ body {
 }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
-::-webkit-scrollbar-track { background: #050805; }
-::-webkit-scrollbar-thumb { background: #194d2e; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--verde); }
+::-webkit-scrollbar-track { background: #04080b; }
+::-webkit-scrollbar-thumb { background: #16465c; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--azul); }
+
+
+/*
+ * Raio de dados percorrendo a borda do painel.
+ *
+ * O traco e curto e o intervalo e enorme, entao o que se ve e um pulso unico
+ * dando a volta. O comprimento total e generoso de proposito: funciona em
+ * qualquer tamanho de painel sem precisar medir o perimetro.
+ */
+@keyframes raio-borda {
+  from { stroke-dashoffset: 2600; }
+  to   { stroke-dashoffset: 0; }
+}
+.raio-borda {
+  stroke-dasharray: 70 2530;
+  animation: raio-borda 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raio-borda { animation: none !important; opacity: 0 !important; }
+}

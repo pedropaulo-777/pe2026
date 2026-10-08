@@ -163,7 +163,7 @@ function Cena({
     <>
       <ambientLight intensity={1.1} />
       <directionalLight position={[4, -6, 12]} intensity={1.7} />
-      <directionalLight position={[-7, 5, 7]} intensity={0.55} color="#2ee57a" />
+      <directionalLight position={[-7, 5, 7]} intensity={0.55} color="#6fdcff" />
 
       {formas.map((f) => {
         const u = ufs.get(f.sigla);
@@ -200,7 +200,7 @@ function Cena({
 
       {forma && resumo && (
         <Html position={forma.centro} center distanceFactor={13} zIndexRange={[20, 0]}>
-          <div className="pointer-events-none w-[180px] -translate-y-10 border border-[var(--verde)] bg-black/95 p-1.5 text-[10px] shadow-[0_0_16px_rgba(0,151,57,.4)]">
+          <div className="pointer-events-none w-[180px] -translate-y-10 border border-[var(--azul)] bg-black/95 p-1.5 text-[10px] shadow-[0_0_16px_rgba(34,184,230,.4)]">
             <div className="flex items-baseline justify-between">
               <strong className="font-mono text-[var(--amarelo)]">
                 {resumo.uf.toUpperCase()}
