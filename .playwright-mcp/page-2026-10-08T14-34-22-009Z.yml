@@ -1,0 +1,61 @@
+- generic [active] [ref=f14e1]:
+  - main [ref=f14e2]:
+    - generic [ref=f14e3]:
+      - generic [ref=f14e4]:
+        - heading "PAINEL ELEITORAL" [level=1] [ref=f14e5]
+        - generic [ref=f14e6]: TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+      - generic [ref=f14e7]:
+        - generic [ref=f14e8]: RECONECTANDO
+        - generic [ref=f14e10]: COLETA SEM REGISTRO
+        - generic [ref=f14e12]: TSE —
+        - generic [ref=f14e13]: SNAPSHOTS —
+        - group "Tema do painel" [ref=f14e14]:
+          - button "ESCURO" [pressed] [ref=f14e15]
+          - button "CLARO" [ref=f14e16]
+        - generic [ref=f14e17]:
+          - button "1º TURNO" [pressed] [ref=f14e18]
+          - button "2º TURNO" [ref=f14e19]
+          - button "SIMULADO" [ref=f14e20]
+    - generic [ref=f14e21]:
+      - generic [ref=f14e23]:
+        - generic [ref=f14e24]:
+          - heading "APURAÇÃO · PRESIDENTE DA REPÚBLICA" [level=2] [ref=f14e25]
+          - generic "Número recebido diretamente do TSE, sem transformação." [ref=f14e28]: DADO OFICIAL
+        - paragraph [ref=f14e31]: CARREGANDO…
+      - generic [ref=f14e32]:
+        - generic [ref=f14e33]:
+          - generic [ref=f14e34]:
+            - heading "TOTALIZAÇÃO" [level=2] [ref=f14e35]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f14e38]: DADO OFICIAL
+          - paragraph [ref=f14e41]: SEM DADO…
+        - generic [ref=f14e42]:
+          - generic [ref=f14e43]:
+            - heading "EVOLUÇÃO PERCENTUAL" [level=2] [ref=f14e44]
+            - generic "Derivado por aritmética a partir dos números oficiais." [ref=f14e47]: CÁLCULO
+          - generic [ref=f14e50]:
+            - paragraph [ref=f14e51]: SEM SÉRIE TEMPORAL
+            - paragraph [ref=f14e52]: nenhum snapshot com horário informado
+        - generic [ref=f14e53]:
+          - generic [ref=f14e54]:
+            - heading "FLUXO DE COLETA" [level=2] [ref=f14e55]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f14e58]: DADO OFICIAL
+          - generic [ref=f14e60]:
+            - generic [ref=f14e61]: sem coleta na última hora
+            - paragraph [ref=f14e64]: aguardando movimento na apuração…
+      - generic [ref=f14e66]:
+        - generic [ref=f14e67]:
+          - heading "MONITORAMENTO POR UNIDADE DA FEDERAÇÃO" [level=2] [ref=f14e68]
+          - generic "Número recebido diretamente do TSE, sem transformação." [ref=f14e71]: DADO OFICIAL
+        - paragraph [ref=f14e74]: CARREGANDO MALHA DO IBGE…
+      - generic [ref=f14e75]:
+        - generic [ref=f14e76]:
+          - generic [ref=f14e77]:
+            - heading "VELOCIDADE DA APURAÇÃO" [level=2] [ref=f14e78]
+            - generic "Derivado por aritmética a partir dos números oficiais." [ref=f14e81]: CÁLCULO
+          - paragraph [ref=f14e84]: SEM DADO…
+        - generic [ref=f14e85]:
+          - generic [ref=f14e86]:
+            - heading "ESTADOS" [level=2] [ref=f14e87]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=f14e90]: DADO OFICIAL
+          - paragraph [ref=f14e93]: SEM ESTADOS…
+  - alert [ref=f14e94]

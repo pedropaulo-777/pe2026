@@ -15,6 +15,8 @@ export type Voo = {
   cor: string;
   espessura: number;
   duracao: number;
+  /** Atraso antes de partir, em segundos. */
+  atraso: number;
   votos: number;
 };
 
@@ -34,6 +36,7 @@ export function useVoosDeVotos(
   altura: number,
 ): Voo[] {
   const anterior = useRef<Map<string, Record<string, number>> | null>(null);
+  const instanteAnterior = useRef<number | null>(null);
   const seq = useRef(0);
   const [voos, setVoos] = useState<Voo[]>([]);
 
@@ -45,6 +48,17 @@ export function useVoosDeVotos(
     anterior.current = atual;
     // Primeira leitura não gera voo: o acumulado não é ganho de bloco.
     if (!antes) return;
+
+    // Janela de escalonamento, medida do intervalo real entre blocos.
+    //
+    // Sem escalonamento todos os pacotes partem no mesmo quadro e o efeito
+    // parece fogo de artifício, não apuração. A janela vem do intervalo
+    // observado, não de um valor cravado, para que os voos caibam no bloco
+    // qualquer que seja a cadência do TSE — que varia ao longo da noite.
+    const agora = performance.now();
+    const intervalo = instanteAnterior.current ? agora - instanteAnterior.current : 6000;
+    instanteAnterior.current = agora;
+    const janela = Math.min(Math.max(intervalo * 0.62, 900), 5200) / 1000;
 
     const novos: Voo[] = [];
 
@@ -83,6 +97,13 @@ export function useVoosDeVotos(
           espessura: 6 + (Math.min(delta, 120_000) / 120_000) * 12,
           // Lento o bastante para a trajetoria ser lida, nao apenas notada.
           duracao: 2.8 + Math.random() * 1.4,
+          // Partida espalhada na janela do bloco. Lotes grandes saem antes:
+          // numa apuracao real, os municipios maiores totalizam em lotes que
+          // chegam primeiro, e o escalonamento acompanha isso em vez de ser
+          // puramente aleatorio.
+          atraso:
+            Math.random() * janela * 0.72 +
+            (1 - Math.min(delta, 120_000) / 120_000) * janela * 0.28,
           votos: delta,
         });
       }
@@ -91,9 +112,11 @@ export function useVoosDeVotos(
     if (novos.length === 0) return;
     setVoos((v) => [...v, ...novos].slice(-120));
 
+    // Vida util cobre o maior atraso somado a maior duracao, com folga.
+    const vida = (janela + 4.2 + 0.6) * 1000;
     const t = setTimeout(
       () => setVoos((v) => v.filter((x) => !novos.some((n) => n.id === x.id))),
-      4600,
+      vida,
     );
     return () => clearTimeout(t);
   }, [ufs, centros, largura, altura]);
@@ -151,7 +174,10 @@ export function CamadaDeVoos({
             strokeWidth={v.espessura * 0.42}
             strokeLinecap="round"
             className="rastro-voo"
-            style={{ animationDuration: `${v.duracao}s` }}
+            style={{
+              animationDuration: `${v.duracao}s`,
+              animationDelay: `${v.atraso}s`,
+            }}
           />
         ))}
       </svg>
@@ -168,6 +194,7 @@ export function CamadaDeVoos({
             background: v.cor,
             boxShadow: `0 0 ${v.espessura * 2.4}px ${v.espessura * 0.7}px ${v.cor}`,
             animationDuration: `${v.duracao}s`,
+            animationDelay: `${v.atraso}s`,
           }}
         />
       ))}
@@ -181,6 +208,7 @@ export function CamadaDeVoos({
             left: v.x1,
             top: v.y1,
             borderColor: v.cor,
+            animationDelay: `${v.atraso}s`,
           }}
         />
       ))}

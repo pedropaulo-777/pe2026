@@ -256,8 +256,8 @@ pre {
  */
 @keyframes voar {
   0%   { offset-distance: 0%;   opacity: 0; transform: scale(0.5); }
-  12%  { opacity: 1;            transform: scale(1); }
-  82%  { opacity: 1; }
+  14%  { opacity: 0.62;         transform: scale(1); }
+  80%  { opacity: 0.62; }
   100% { offset-distance: 100%; opacity: 0; transform: scale(0.7); }
 }
 .pacote-voo {
@@ -268,23 +268,26 @@ pre {
   offset-rotate: 0deg;
   animation-name: voar;
   animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
-  animation-fill-mode: forwards;
+  /* `both`, nao `forwards`: sem o estado de entrada o pacote ficaria visivel e
+     parado no ponto de partida durante o atraso. */
+  animation-fill-mode: both;
   will-change: offset-distance, opacity;
 }
 
 @keyframes rastro {
-  0%   { stroke-dasharray: 0 1400; opacity: 1; }
-  70%  { opacity: 0.7; }
+  0%   { stroke-dasharray: 0 1400; opacity: 0.42; }
+  70%  { opacity: 0.26; }
   100% { stroke-dasharray: 1400 0; opacity: 0; }
 }
 .rastro-voo {
   animation-name: rastro;
   animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
-  animation-fill-mode: forwards;
+  animation-fill-mode: both;
+  opacity: 0;
 }
 
 @keyframes saida {
-  from { width: 6px;  height: 6px;  opacity: 1; }
+  from { width: 6px;  height: 6px;  opacity: 0.6; }
   to   { width: 64px; height: 64px; opacity: 0; }
 }
 .saida-voo {
@@ -293,7 +296,8 @@ pre {
   border-radius: 9999px;
   border-width: 2px;
   border-style: solid;
-  animation: saida 1s ease-out forwards;
+  animation: saida 1s ease-out both;
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
