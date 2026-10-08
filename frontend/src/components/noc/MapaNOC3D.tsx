@@ -2,7 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Html, OrbitControls } from "@react-three/drei";
+import {
+  AccumulativeShadows,
+  Environment,
+  Html,
+  OrbitControls,
+  RandomizedLight,
+} from "@react-three/drei";
+import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
 import * as d3 from "d3";
 import type { ResumoUf } from "@/lib/api";
@@ -13,8 +20,8 @@ import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
 
 const LARGURA = 10;
 const ALTURA_MAPA = 10;
-/** Espessura constante das placas. A altura não codifica dado nenhum. */
-const ESPESSURA = 0.22;
+/** Espessura constante das placas. A altura nao codifica dado nenhum. */
+const ESPESSURA = 0.26;
 /**
  * Intensidade da curvatura.
  *
@@ -24,6 +31,10 @@ const ESPESSURA = 0.22;
  * que se quer aqui.
  */
 const CURVATURA = 0.012;
+
+/** Posicao de repouso: quase de frente, com inclinacao discreta. */
+const CAMERA_REPOUSO = new THREE.Vector3(0, -5.2, 16.2);
+const ALVO_REPOUSO = new THREE.Vector3(0, 0, 0);
 
 type Forma = {
   sigla: string;
@@ -35,9 +46,10 @@ type Forma = {
 /**
  * Converte a malha em placas extrudadas e abauladas.
  *
- * A curvatura é aplicada deslocando os vértices em Z em função da distância ao
- * centro, depois da extrusão. Fica com cara de superfície de globo sem precisar
- * de esfera de verdade, e sem distorcer o contorno dos estados.
+ * O chanfro na extrusao e o que separa um bloco achatado de uma peca com
+ * volume: ele cria a aresta que capta a luz e devolve o brilho nas bordas.
+ * Sem ele, por melhor que seja a iluminacao, o resultado parece recortado em
+ * papel.
  *
  * Roda uma vez por malha. Dado novo altera apenas a cor do material.
  */
@@ -71,7 +83,11 @@ function construirFormas(geo: Geo): Forma[] {
 
     const geometria = new THREE.ExtrudeGeometry(shapes, {
       depth: ESPESSURA,
-      bevelEnabled: false,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.028,
+      bevelSegments: 3,
+      curveSegments: 6,
     });
 
     // Abaulamento: afasta o centro do observador menos que as bordas.
@@ -96,17 +112,12 @@ function construirFormas(geo: Geo): Forma[] {
   return formas;
 }
 
-/** Posição de repouso da câmera. O mapa sempre volta para cá. */
-const CAMERA_REPOUSO = new THREE.Vector3(0, -10.5, 7.2);
-const ALVO_REPOUSO = new THREE.Vector3(0, 0, 0);
-
 /**
- * Controles que devolvem a câmera ao enquadramento central.
+ * Controles que devolvem a camera ao enquadramento central.
  *
- * O usuário pode girar e aproximar à vontade; ao soltar, a câmera volta
- * suavemente à posição de repouso. Num painel de monitoramento isso importa:
- * ninguém deve encontrar o mapa numa orientação arbitrária deixada pela última
- * pessoa que mexeu nele.
+ * O usuario gira e aproxima a vontade; ao soltar, a camera volta suavemente a
+ * posicao de repouso. Num painel de monitoramento isso importa: ninguem deve
+ * encontrar o mapa numa orientacao arbitraria deixada por quem mexeu antes.
  */
 function RetornoAoCentro() {
   const controles = useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
@@ -116,8 +127,7 @@ function RetornoAoCentro() {
   useFrame((_, delta) => {
     const c = controles.current;
     if (!c || arrastando.current) return;
-
-    const k = 1 - Math.pow(0.0015, delta);
+    const k = 1 - Math.pow(0.002, delta);
     camera.position.lerp(CAMERA_REPOUSO, k);
     c.target.lerp(ALVO_REPOUSO, k);
     c.update();
@@ -127,10 +137,10 @@ function RetornoAoCentro() {
     <OrbitControls
       ref={controles}
       enablePan={false}
-      minDistance={8}
-      maxDistance={22}
-      minPolarAngle={0.1}
-      maxPolarAngle={Math.PI / 2.05}
+      minDistance={10}
+      maxDistance={28}
+      minPolarAngle={0.05}
+      maxPolarAngle={Math.PI / 2.1}
       enableDamping
       dampingFactor={0.1}
       onStart={() => {
@@ -140,6 +150,61 @@ function RetornoAoCentro() {
         arrastando.current = false;
       }}
     />
+  );
+}
+
+function Estado({
+  forma,
+  cor,
+  ativo,
+  onSobre,
+  onSair,
+  onSelecionar,
+}: {
+  forma: Forma;
+  cor: string;
+  ativo: boolean;
+  onSobre: () => void;
+  onSair: () => void;
+  onSelecionar: () => void;
+}) {
+  const mesh = useRef<THREE.Mesh>(null);
+
+  // Estado sob o cursor sobe um pouco: resposta tatil sem mexer na geometria.
+  useFrame((_, delta) => {
+    const m = mesh.current;
+    if (!m) return;
+    const alvo = ativo ? 0.28 : 0;
+    m.position.z += (alvo - m.position.z) * Math.min(1, delta * 9);
+  });
+
+  return (
+    <mesh
+      ref={mesh}
+      geometry={forma.geometria}
+      castShadow
+      receiveShadow
+      onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation();
+        onSobre();
+      }}
+      onPointerOut={onSair}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        onSelecionar();
+      }}
+    >
+      <meshPhysicalMaterial
+        color={cor}
+        roughness={0.34}
+        metalness={0.22}
+        clearcoat={0.85}
+        clearcoatRoughness={0.25}
+        reflectivity={0.6}
+        emissive={ativo ? "#ffdf00" : cor}
+        emissiveIntensity={ativo ? 0.45 : 0.06}
+      />
+    </mesh>
   );
 }
 
@@ -161,9 +226,31 @@ function Cena({
 
   return (
     <>
-      <ambientLight intensity={1.1} />
-      <directionalLight position={[4, -6, 12]} intensity={1.7} />
-      <directionalLight position={[-7, 5, 7]} intensity={0.55} color="#6fdcff" />
+      {/* Iluminacao de estudio: a maior parte da qualidade vem daqui, nao do
+          numero de poligonos. */}
+      <Environment preset="city" environmentIntensity={0.55} />
+      <ambientLight intensity={0.35} />
+      <directionalLight
+        position={[5, -7, 13]}
+        intensity={2.1}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0005}
+      />
+      <directionalLight position={[-8, 6, 8]} intensity={0.6} color="#6fdcff" />
+      <pointLight position={[0, 0, 9]} intensity={28} distance={26} color="#22b8e6" />
+
+      <AccumulativeShadows
+        temporal
+        frames={48}
+        alphaTest={0.82}
+        opacity={0.5}
+        scale={26}
+        position={[0, 0, -1.4]}
+        rotation={[0, 0, 0]}
+      >
+        <RandomizedLight amount={6} radius={7} intensity={1.1} position={[4, -5, 10]} />
+      </AccumulativeShadows>
 
       {formas.map((f) => {
         const u = ufs.get(f.sigla);
@@ -171,36 +258,23 @@ function Cena({
         const t = Math.min(margemPercentual(u), MARGEM_MAX) / MARGEM_MAX;
         const cor = u?.lider_numero
           ? d3.interpolateRgb(c.fraca, c.forte)(0.35 + t * 0.65)
-          : "#12241a";
-        const ativo = destacada === f.sigla;
+          : "#0f2630";
         return (
-          <mesh
+          <Estado
             key={f.sigla}
-            geometry={f.geometria}
-            onPointerOver={(e: ThreeEvent<PointerEvent>) => {
-              e.stopPropagation();
-              setSobre(f.sigla);
-            }}
-            onPointerOut={() => setSobre(null)}
-            onClick={(e: ThreeEvent<MouseEvent>) => {
-              e.stopPropagation();
-              onSelecionar(f.sigla);
-            }}
-          >
-            <meshStandardMaterial
-              color={cor}
-              emissive={ativo ? "#ffdf00" : cor}
-              emissiveIntensity={ativo ? 0.5 : 0.12}
-              roughness={0.42}
-              metalness={0.15}
-            />
-          </mesh>
+            forma={f}
+            cor={cor}
+            ativo={destacada === f.sigla}
+            onSobre={() => setSobre(f.sigla)}
+            onSair={() => setSobre(null)}
+            onSelecionar={() => onSelecionar(f.sigla)}
+          />
         );
       })}
 
       {forma && resumo && (
         <Html position={forma.centro} center distanceFactor={13} zIndexRange={[20, 0]}>
-          <div className="pointer-events-none w-[180px] -translate-y-10 border border-[var(--azul)] bg-black/95 p-1.5 text-[10px] shadow-[0_0_16px_rgba(34,184,230,.4)]">
+          <div className="pointer-events-none w-[190px] -translate-y-12 rounded-sm border border-[var(--azul)] bg-[var(--cartao)]/96 p-2 text-[10px] shadow-[0_0_22px_rgba(34,184,230,.45)]">
             <div className="flex items-baseline justify-between">
               <strong className="font-mono text-[var(--amarelo)]">
                 {resumo.uf.toUpperCase()}
@@ -223,6 +297,18 @@ function Cena({
       )}
 
       <RetornoAoCentro />
+
+      {/* Bloom discreto: realca as bordas iluminadas sem lavar as cores dos
+          candidatos, que precisam continuar distinguiveis. */}
+      <EffectComposer enableNormalPass={false}>
+        <Bloom
+          intensity={0.52}
+          luminanceThreshold={0.42}
+          luminanceSmoothing={0.3}
+          mipmapBlur
+        />
+        <Vignette offset={0.32} darkness={0.62} />
+      </EffectComposer>
     </>
   );
 }
@@ -241,14 +327,25 @@ export function MapaNOC3D({
   const formas = useMemo(() => construirFormas(geo), [geo]);
   useEffect(() => () => formas.forEach((f) => f.geometria.dispose()), [formas]);
 
-  // O Canvas do R3F não resolve altura dentro de um contêiner flex sem altura
-  // definida: ele cai para um valor mínimo. Ancorar em `absolute inset-0`
-  // dentro do corpo `relative` da moldura garante as dimensões reais.
+  // O Canvas do R3F nao resolve altura dentro de um container flex sem altura
+  // definida: ancorar em `absolute inset-0` garante as dimensoes reais.
   return (
     <div className="absolute inset-0">
       <Canvas
-        camera={{ position: [0, -10.5, 7.2], fov: 42, up: [0, 0, 1] }}
+        shadows
         dpr={[1, 2]}
+        gl={{
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+        }}
+        camera={{
+          position: CAMERA_REPOUSO.toArray(),
+          fov: 38,
+          up: [0, 0, 1],
+          near: 0.1,
+          far: 100,
+        }}
       >
         <Cena
           formas={formas}

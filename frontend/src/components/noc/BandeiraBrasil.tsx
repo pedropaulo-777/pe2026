@@ -18,6 +18,10 @@ import { corCandidato } from "@/lib/tema";
  * Para torná-la neutra sem perder o efeito, basta trocar `liderNumero` por
  * `percentualTotalizado` na chamada: a bandeira ganharia cor conforme a
  * apuração avança, o que é factual.
+ *
+ * A faixa branca arqueia com o meio ABAIXO das pontas, como na bandeira real.
+ * A versão anterior tinha a curva invertida e o conjunto parecia de cabeça
+ * para baixo.
  */
 export function BandeiraBrasil({
   liderNumero,
@@ -28,43 +32,51 @@ export function BandeiraBrasil({
   /** Margem do líder, em pontos percentuais, usada como intensidade. */
   margemPontos: number;
 }) {
-  // 22 à frente -> satura; 13 à frente -> dessatura. Empate -> meio-termo.
   const intensidade = Math.min(Math.max(margemPontos, 0), 12) / 12;
   const saturacao =
     liderNumero === "22" ? 0.25 + intensidade * 0.75 : 0.25 - intensidade * 0.25;
 
   const cor = corCandidato(liderNumero);
 
+  // Estrelas em posições fixas dentro do globo, para não dançarem a cada
+  // renderização. Representação estilizada, não o mapa celeste real.
+  const estrelas: [number, number, number][] = [
+    [470, 300, 7], [532, 320, 5], [500, 258, 6], [444, 352, 4.5],
+    [562, 288, 5], [512, 396, 4], [578, 358, 4.5], [430, 292, 5.5],
+    [492, 338, 4], [548, 414, 4], [466, 400, 3.5], [520, 276, 3.5],
+  ];
+
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-2">
       <motion.svg
         viewBox="0 0 1000 700"
-        className="w-full max-w-[220px]"
+        className="w-full max-w-[230px]"
         animate={{ filter: `saturate(${saturacao})` }}
         transition={{ duration: 1.1, ease: "easeInOut" }}
         role="img"
         aria-label="Bandeira do Brasil com saturação proporcional à liderança"
       >
+        <defs>
+          <clipPath id="globo">
+            <circle cx="500" cy="350" r="154" />
+          </clipPath>
+        </defs>
+
         <rect width="1000" height="700" fill="#009739" />
         <path d="M500 70 L930 350 L500 630 L70 350 Z" fill="#ffdf00" />
         <circle cx="500" cy="350" r="154" fill="#002776" />
-        <path
-          d="M346 350a154 154 0 0 1 308 0"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="0"
-        />
-        <path
-          d="M360 404 a 320 320 0 0 1 300 -38 l0 26 a 300 300 0 0 0 -292 36 z"
-          fill="#ffffff"
-        />
-        {/* Estrelas: representação simplificada, posição ilustrativa. */}
-        {[
-          [470, 300], [530, 318], [500, 262], [445, 348], [560, 286],
-          [512, 392], [575, 356], [432, 290], [490, 340], [548, 410],
-        ].map(([cx, cy], i) => (
-          <circle key={i} cx={cx} cy={cy} r={i % 3 === 0 ? 7 : 4.5} fill="#ffffff" />
-        ))}
+
+        <g clipPath="url(#globo)">
+          {estrelas.map(([cx, cy, r], i) => (
+            <circle key={i} cx={cx} cy={cy} r={r} fill="#ffffff" />
+          ))}
+
+          {/* Faixa: arco com o meio mais baixo que as pontas. */}
+          <path
+            d="M330 318 Q500 452 670 318 L670 290 Q500 424 330 290 Z"
+            fill="#ffffff"
+          />
+        </g>
       </motion.svg>
 
       <div className="w-full text-center">

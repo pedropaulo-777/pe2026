@@ -24,13 +24,13 @@ type Feixe = {
 };
 
 /**
- * Paleta ambiental.
+ * Paleta ambiental — somente azul.
  *
  * O azul é ciano, não o azul do candidato 22. Usar a cor de um candidato na
  * decoração faria o fundo parecer informação sobre a disputa, que é exatamente
  * o que este projeto não pode fazer.
  */
-const CORES = ["#009739", "#2ee57a", "#ffdf00", "#22b8e6"];
+const CORES = ["#22b8e6", "#6fdcff", "#1b8fb8"];
 
 /**
  * Camada ambiental de comunicações.
@@ -134,7 +134,7 @@ export function Comunicacoes({
           y2={f.y2}
           stroke={f.cor}
           strokeWidth={1.1}
-          opacity={0.14}
+          opacity={0.07}
           strokeDasharray="130 1400"
           filter="url(#com-brilho)"
         >
@@ -157,7 +157,7 @@ export function Comunicacoes({
             fill="none"
             stroke={r.cor}
             strokeWidth={0.7}
-            opacity={0.16}
+            opacity={0.08}
             strokeDasharray="2 9"
             className="fluxo"
           />
@@ -178,7 +178,7 @@ export function Comunicacoes({
               />
               <animate
                 attributeName="opacity"
-                values="0;0.95;0.95;0"
+                values="0;0.45;0.45;0"
                 dur={`${r.dur}s`}
                 begin={`${r.atraso + p * (r.dur / 2.4)}s`}
                 repeatCount="indefinite"

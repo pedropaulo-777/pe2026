@@ -8,6 +8,9 @@ import { corCandidato } from "@/lib/tema";
 
 type Serie = { numero: string; pontos: { t: Date; pct: number }[] };
 
+/** Candidatos exibidos na evolucao. */
+const PRINCIPAIS = new Set(["13", "22"]);
+
 /**
  * Evolução percentual ao longo da apuração.
  *
@@ -61,6 +64,9 @@ export function Evolucao({
       if (!p.totalizado_em || p.votos_validos <= 0) continue;
       const t = new Date(p.totalizado_em);
       for (const [numero, votos] of Object.entries(p.por_candidato)) {
+        // Apenas os dois que disputam o 2o turno. Os demais achatam a escala
+        // e poluem a leitura sem acrescentar informacao ao painel principal.
+        if (!PRINCIPAIS.has(numero)) continue;
         const l = porNumero.get(numero) ?? [];
         l.push({ t, pct: (votos / p.votos_validos) * 100 });
         porNumero.set(numero, l);

@@ -13,6 +13,7 @@ import { Moldura } from "@/components/noc/Moldura";
 import { PlacarCentral } from "@/components/noc/PlacarCentral";
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
+import { SeletorTema } from "@/components/noc/SeletorTema";
 import { Evolucao } from "@/components/noc/Evolucao";
 
 const MapaNOC3D = dynamic(
@@ -95,6 +96,8 @@ export default function Painel() {
             </span>
           </span>
 
+          <SeletorTema />
+
           <div className="flex overflow-hidden border border-[var(--borda)]">
             {AMBIENTES.map((a) => (
               <button
@@ -105,7 +108,7 @@ export default function Painel() {
                 className={`px-2 py-0.5 font-mono text-[10px] tracking-wider transition-colors ${
                   ambiente.id === a.id
                     ? a.sintetico
-                      ? "bg-[#4a3b00] text-[var(--amarelo)]"
+                      ? "bg-[var(--aviso-borda)] text-[var(--aviso-fundo)]"
                       : "bg-[var(--azul)] text-black"
                     : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
                 }`}
@@ -118,7 +121,7 @@ export default function Painel() {
       </header>
 
       {ambiente.sintetico && (
-        <div className="shrink-0 border border-[#6b5300] bg-[#241c00] px-3 py-1 text-center text-[10px] font-semibold tracking-[0.2em] text-[var(--amarelo)]">
+        <div className="shrink-0 border border-[var(--aviso-borda)] bg-[var(--aviso-fundo)] px-3 py-1 text-center text-[10px] font-semibold tracking-[0.2em] text-[var(--aviso-texto)]">
           AMBIENTE SIMULADO — DADO SINTÉTICO DE ENSAIO, NÃO É RESULTADO OFICIAL
         </div>
       )}
@@ -131,7 +134,7 @@ export default function Painel() {
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
             varredura
-            altura={196}
+            altura={224}
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />
@@ -231,7 +234,7 @@ export default function Painel() {
             )}
 
             {detalhe && (
-              <div className="entra absolute bottom-2 left-2 border border-[var(--azul)] bg-black/92 px-2 py-1.5 text-[11px]">
+              <div className="entra absolute bottom-2 left-2 border border-[var(--azul)] bg-[var(--cartao)]/95 px-2 py-1.5 text-[11px]">
                 <strong className="font-mono text-[var(--amarelo)]">
                   {detalhe.uf.toUpperCase()}
                 </strong>{" "}

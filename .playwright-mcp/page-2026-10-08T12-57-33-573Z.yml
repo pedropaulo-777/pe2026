@@ -1,0 +1,70 @@
+- generic [active] [ref=e1]:
+  - main [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]:
+        - heading "PAINEL ELEITORAL" [level=1] [ref=e5]
+        - generic [ref=e6]: TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+      - generic [ref=e7]:
+        - generic [ref=e8]: RECONECTANDO
+        - generic [ref=e10]: COLETA SEM REGISTRO
+        - generic [ref=e12]: TSE —
+        - generic [ref=e13]: SNAPSHOTS —
+        - group "Tema do painel" [ref=e14]:
+          - button "ESCURO" [pressed] [ref=e15]
+          - button "CLARO" [ref=e16]
+        - generic [ref=e17]:
+          - button "1º TURNO" [pressed] [ref=e18]
+          - button "2º TURNO" [ref=e19]
+          - button "SIMULADO" [ref=e20]
+    - generic [ref=e21]:
+      - generic [ref=e23]:
+        - generic [ref=e24]:
+          - heading "APURAÇÃO · PRESIDENTE DA REPÚBLICA" [level=2] [ref=e25]
+          - generic "Número recebido diretamente do TSE, sem transformação." [ref=e28]: DADO OFICIAL
+        - paragraph [ref=e31]: CARREGANDO…
+      - generic [ref=e32]:
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - heading "TOTALIZAÇÃO" [level=2] [ref=e35]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=e38]: DADO OFICIAL
+          - paragraph [ref=e41]: SEM DADO…
+        - generic [ref=e42]:
+          - generic [ref=e43]:
+            - heading "EVOLUÇÃO PERCENTUAL" [level=2] [ref=e44]
+            - generic "Derivado por aritmética a partir dos números oficiais." [ref=e47]: CÁLCULO
+          - generic [ref=e50]:
+            - paragraph [ref=e51]: SEM SÉRIE TEMPORAL
+            - paragraph [ref=e52]: nenhum snapshot com horário informado
+        - generic [ref=e53]:
+          - generic [ref=e54]:
+            - heading "FLUXO DE COLETA" [level=2] [ref=e55]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=e58]: DADO OFICIAL
+          - generic [ref=e60]:
+            - generic [ref=e61]: sem coleta na última hora
+            - paragraph [ref=e64]: aguardando movimento na apuração…
+      - generic [ref=e66]:
+        - generic [ref=e67]:
+          - heading "MONITORAMENTO POR UNIDADE DA FEDERAÇÃO" [level=2] [ref=e68]
+          - generic [ref=e70]:
+            - generic [ref=e71]:
+              - button "2D" [pressed] [ref=e72]
+              - button "3D" [ref=e73]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=e74]: DADO OFICIAL
+        - paragraph [ref=e77]: CARREGANDO MALHA DO IBGE…
+      - generic [ref=e78]:
+        - generic [ref=e79]:
+          - generic [ref=e80]:
+            - heading "ÍNDICE VISUAL" [level=2] [ref=e81]
+            - generic "Interpretação sobre os dados observados, segundo metodologia documentada. Não é resultado oficial." [ref=e84]: ANÁLISE ESTATÍSTICA
+          - generic [ref=e86]:
+            - img "Bandeira do Brasil com saturação proporcional à liderança" [ref=e87]
+            - generic [ref=e105]:
+              - paragraph [ref=e106]: ÍNDICE VISUAL DE LIDERANÇA
+              - paragraph [ref=e107]: ——
+              - paragraph [ref=e108]: Representação interpretativa. Não é resultado oficial.
+        - generic [ref=e109]:
+          - generic [ref=e110]:
+            - heading "ESTADOS" [level=2] [ref=e111]
+            - generic "Número recebido diretamente do TSE, sem transformação." [ref=e114]: DADO OFICIAL
+          - paragraph [ref=e117]: SEM ESTADOS…
+  - alert [ref=e118]

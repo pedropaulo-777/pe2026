@@ -22,6 +22,12 @@
   --verde-claro: #2ee57a;
   --texto: #d8ecf5;
   --texto-fraco: #5d7f90;
+  /* Fundo de cartoes internos e faixas. Precisam de token proprio: cravar
+     preto aqui deixava o tema claro ilegivel. */
+  --cartao-interno: rgba(0, 0, 0, 0.55);
+  --aviso-fundo: #241c00;
+  --aviso-borda: #6b5300;
+  --aviso-texto: #ffdf00;
 }
 
 body {
@@ -150,3 +156,44 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .raio-borda { animation: none !important; opacity: 0 !important; }
 }
+
+/*
+ * Tema claro.
+ *
+ * Aplicado por `data-tema="claro"` no elemento raiz, nao por media query: a
+ * escolha e do operador e precisa persistir, porque um painel de parede nao
+ * deve trocar de cor sozinho ao anoitecer.
+ *
+ * As cores dos candidatos NAO mudam entre temas. Elas identificam quem recebeu
+ * o voto; variar com a aparencia da tela quebraria essa leitura.
+ */
+:root[data-tema="claro"] {
+  --fundo: #eef4f8;
+  --cartao: #ffffff;
+  --borda: #bcd4e2;
+  --borda-viva: #0f7fa8;
+  --azul: #0f7fa8;
+  --azul-claro: #0a6082;
+  --amarelo: #8a6d00;
+  --verde: #00662a;
+  --verde-claro: #00803a;
+  --texto: #0d2430;
+  --texto-fraco: #4d6b7a;
+  --cartao-interno: rgba(255, 255, 255, 0.82);
+  --aviso-fundo: #fff3bf;
+  --aviso-borda: #c9a227;
+  --aviso-texto: #6b5300;
+}
+
+:root[data-tema="claro"] .moldura {
+  background: rgba(255, 255, 255, 0.86);
+}
+
+:root[data-tema="claro"] .grade-noc {
+  background-image:
+    linear-gradient(rgba(15, 127, 168, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 127, 168, 0.07) 1px, transparent 1px);
+}
+
+:root[data-tema="claro"] ::-webkit-scrollbar-track { background: #dde9f0; }
+:root[data-tema="claro"] ::-webkit-scrollbar-thumb { background: #9cc0d2; }
