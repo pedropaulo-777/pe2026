@@ -65,7 +65,19 @@ export function useVoosDeVotos(
     // dobrar e desfaz a leitura de "um voo por estado por bloco".
     const duracaoBase = Math.min(Math.max((intervalo / 1000) * 0.34, 1.1), 3.2);
 
-    const novos: Voo[] = [];
+    // Primeira passagem: descobre os lotes do bloco.
+    //
+    // Um voo por estado, por bloco.
+    //
+    // A direção é dada por quem recebeu MAIS votos naquele estado naquele
+    // bloco — não pela liderança acumulada da UF. O lote é o ganho desse
+    // candidato, não o total do estado: dizer "X recebeu N votos deste estado
+    // neste bloco" é verdadeiro; usar o total inflaria o que foi para ele.
+    //
+    // O custo da regra é que um bloco quase empatado dentro do estado aparece
+    // como um voo só. O detalhe por candidato continua no hover do estado e na
+    // tabela lateral.
+    const lotes: { centro: [number, number]; numero: string; delta: number }[] = [];
 
     for (const [sigla, porCand] of atual) {
       const antesUf = antes.get(sigla);
@@ -73,17 +85,6 @@ export function useVoosDeVotos(
       const centro = centros.get(sigla);
       if (!centro) continue;
 
-      // Um voo por estado, por bloco.
-      //
-      // A direção é dada por quem recebeu MAIS votos naquele estado naquele
-      // bloco — não pela liderança acumulada da UF. A espessura é o ganho
-      // desse candidato, não o total do lote: dizer "X recebeu N votos deste
-      // estado neste bloco" é verdadeiro; usar o total do estado inflaria o
-      // que foi para ele.
-      //
-      // O custo da regra é que um bloco quase empatado dentro do estado
-      // aparece como um voo só. O detalhe por candidato continua no hover do
-      // estado e na tabela lateral.
       const d13 = (porCand["13"] ?? 0) - (antesUf["13"] ?? porCand["13"] ?? 0);
       const d22 = (porCand["22"] ?? 0) - (antesUf["22"] ?? porCand["22"] ?? 0);
       if (d13 <= 0 && d22 <= 0) continue;
@@ -92,6 +93,28 @@ export function useVoosDeVotos(
       const delta = Math.max(d13, d22);
       if (delta <= 0) continue;
 
+      lotes.push({ centro, numero, delta });
+    }
+
+    // Escala relativa ao maior lote DO BLOCO, não a um número de votos fixo.
+    //
+    // A escala antiga ia de 1 a 120 mil votos. Com blocos de poucos segundos o
+    // ganho por estado fica na casa dos milhares — 3% da escala — e 25 dos 27
+    // pacotes encostavam no piso de 6 px, indistinguíveis entre si: a
+    // espessura não dizia nada. Pior, a calibragem dependia da cadência da
+    // coleta, que muda ao longo da noite.
+    //
+    // Relativo ao bloco, o maior lote é sempre o pacote mais grosso, e a
+    // comparação que a espessura sustenta — "este estado entregou mais que
+    // aquele neste bloco" — é justamente a que o dado permite. O que ela
+    // deixa de sustentar é comparação entre blocos diferentes; para isso há os
+    // números no placar e na tabela.
+    const maiorLote = Math.max(...lotes.map((l) => l.delta), 1);
+    const peso = (delta: number) => Math.sqrt(delta / maiorLote);
+
+    const novos: Voo[] = [];
+
+    for (const { centro, numero, delta } of lotes) {
       const paraEsquerda = numero === "13";
       // Destino: canto superior do lado do candidato, onde fica a foto dele.
       const x2 = paraEsquerda ? -30 : largura + 30;
@@ -109,10 +132,11 @@ export function useVoosDeVotos(
         x1: centro[0],
         y1: centro[1],
         cor: corCandidato(numero).forte,
-        // Lote de 1 a 120 mil votos mapeado em 6 a 18 px. Generoso de
-        // proposito: num painel de parede visto de longe, pacote pequeno
-        // demais simplesmente nao e percebido.
-        espessura: 6 + (Math.min(delta, 120_000) / 120_000) * 12,
+        // 8 a 20 px. Generoso de proposito: num painel de parede visto de
+        // longe, pacote pequeno demais simplesmente nao e percebido -- e o
+        // mapa encolheu de 761 para 678 px quando a moldura passou a abracar a
+        // malha, o que deixou tudo ali 11% menor.
+        espessura: 8 + peso(delta) * 12,
         // Lento o bastante para a trajetoria ser lida, nao apenas notada.
         duracao: duracaoBase * (0.85 + Math.random() * 0.3),
         // Partida espalhada na janela do bloco. Lotes grandes saem antes:
@@ -120,8 +144,7 @@ export function useVoosDeVotos(
         // chegam primeiro, e o escalonamento acompanha isso em vez de ser
         // puramente aleatorio.
         atraso:
-          Math.random() * janela * 0.72 +
-          (1 - Math.min(delta, 120_000) / 120_000) * janela * 0.28,
+          Math.random() * janela * 0.72 + (1 - peso(delta)) * janela * 0.28,
         votos: delta,
       });
     }
