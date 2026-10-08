@@ -9,6 +9,7 @@ import { useNacional } from "@/hooks/useNacional";
 import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
+import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import { PlacarCentral } from "@/components/noc/PlacarCentral";
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
@@ -70,8 +71,15 @@ export default function Painel() {
             rotuloOk="COLETA ATIVA"
             rotuloFalha="COLETA SEM REGISTRO"
           />
-          <span className="text-[var(--texto-fraco)]">
-            TSE{" "}
+          {/* Horário do registro mais recente que o TSE já publicou em
+              QUALQUER abrangência — nacional ou UF. Difere do selo do painel de
+              apuração, que mostra o do snapshot nacional em tela: uma UF pode
+              ter totalizado depois da última consolidação nacional. */}
+          <span
+            className="text-[var(--texto-fraco)]"
+            title="Horário de totalização do registro mais recente publicado pelo TSE, em qualquer abrangência. Não é o horário da última atualização da tela."
+          >
+            ÚLTIMO REGISTRO TSE{" "}
             <span className="font-mono text-[var(--texto)]">
               {dataHora(status?.ultimo_dado_oficial)}
             </span>
@@ -122,6 +130,18 @@ export default function Painel() {
             origem="oficial"
             altura={224}
             raios={false}
+            /* O horário do registro fica junto do selo de origem, não na barra
+               de status: ele qualifica o dado deste painel. Numa tela que se
+               atualiza sozinha, "DADO OFICIAL" sem horário deixa implícito que
+               é o dado de agora. */
+            acoes={
+              resultado ? (
+                <MarcaDeHorario
+                  totalizadoEm={resultado.totalizado_em}
+                  intervaloEsperadoS={status?.intervalo_coleta_s}
+                />
+              ) : undefined
+            }
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />
@@ -142,6 +162,14 @@ export default function Painel() {
             origem="oficial"
             className="shrink-0"
             corpoClassName="p-2"
+            acoes={
+              resultado ? (
+                <MarcaDeHorario
+                  totalizadoEm={resultado.totalizado_em}
+                  intervaloEsperadoS={status?.intervalo_coleta_s}
+                />
+              ) : undefined
+            }
           >
             {resultado ? (
               <Totalizador dados={resultado} />

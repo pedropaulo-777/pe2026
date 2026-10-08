@@ -291,7 +291,36 @@ interpretação é da camada de análise, e não ao vivo.
 
 **Não publicar nada a respeito durante a apuração.**
 
-### 6.5 Disco cheio
+### 6.5 Painel sem estilo, com 404 em `/_next/static/chunks/*`
+
+Sintoma: a pagina abre como HTML cru, sem CSS, e o console mostra
+`ChunkLoadError` com 404 em chunks que **existem no disco**.
+
+Causa: `next start` monta o mapa de assets estaticos no boot. Um `npm run build`
+feito com o servico rodando grava chunks com hash novo; a HTML servida ja
+referencia esses hashes, mas o processo so conhece os do boot e devolve 404.
+Nao e cache do navegador e nao se resolve com reload.
+
+Diagnostico — build mais novo que o processo:
+
+```bash
+stat -c '%y' ~/pe2026/frontend/.next/BUILD_ID
+systemctl show painel-frontend -p ExecMainStartTimestamp --value
+```
+
+Correcao:
+
+```bash
+sudo systemctl restart painel-frontend
+```
+
+**Regra: todo deploy do frontend termina em restart do servico.** Build sem
+restart deixa o painel no ar e quebrado, que e pior que fora do ar — a tela
+continua respondendo e nao ha alarme.
+
+---
+
+### 6.6 Disco cheio
 
 ```bash
 df -h / && du -sh ~/pe2026/var/raw
