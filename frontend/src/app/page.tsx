@@ -120,8 +120,8 @@ export default function Painel() {
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
             origem="oficial"
-            varredura
             altura={224}
+            raios={false}
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />

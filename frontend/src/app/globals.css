@@ -244,3 +244,58 @@ pre {
 
 :root[data-tema="claro"] ::-webkit-scrollbar-track { background: #dde9f0; }
 :root[data-tema="claro"] ::-webkit-scrollbar-thumb { background: #9cc0d2; }
+
+
+/*
+ * Voo de votos.
+ *
+ * Animacao CSS de proposito, nao SMIL: `animateMotion` com `begin` implicito
+ * nao dispara em elemento inserido no DOM depois do carregamento, porque a
+ * linha de tempo do documento ja passou do instante de inicio e o navegador
+ * aplica direto o estado final.
+ */
+@keyframes voar {
+  0%   { offset-distance: 0%;   opacity: 0; transform: scale(0.5); }
+  12%  { opacity: 1;            transform: scale(1); }
+  82%  { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; transform: scale(0.7); }
+}
+.pacote-voo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 9999px;
+  offset-rotate: 0deg;
+  animation-name: voar;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  animation-fill-mode: forwards;
+  will-change: offset-distance, opacity;
+}
+
+@keyframes rastro {
+  0%   { stroke-dasharray: 0 1400; opacity: 1; }
+  70%  { opacity: 0.7; }
+  100% { stroke-dasharray: 1400 0; opacity: 0; }
+}
+.rastro-voo {
+  animation-name: rastro;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes saida {
+  from { width: 6px;  height: 6px;  opacity: 1; }
+  to   { width: 64px; height: 64px; opacity: 0; }
+}
+.saida-voo {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 9999px;
+  border-width: 2px;
+  border-style: solid;
+  animation: saida 1s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pacote-voo, .rastro-voo, .saida-voo { animation: none !important; opacity: 0 !important; }
+}

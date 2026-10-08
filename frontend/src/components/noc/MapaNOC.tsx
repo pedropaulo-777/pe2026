@@ -170,8 +170,6 @@ export function MapaNOC({
           />
         ))}
 
-        <CamadaDeVoos voos={voos} />
-
         {caminhos.map((c) => (
           <text
             key={`t-${c.sigla}`}
@@ -189,6 +187,8 @@ export function MapaNOC({
           </text>
         ))}
       </svg>
+
+      <CamadaDeVoos voos={voos} largura={dim.w} altura={dim.h} />
 
       {resumo && (
         <div

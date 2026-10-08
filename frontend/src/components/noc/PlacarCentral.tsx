@@ -18,16 +18,20 @@ type Bloco = {
 };
 
 /**
- * Placar central: 13 à esquerda, 22 à direita, com peso visual idêntico.
+ * Placar central: o painel inteiro é o cabo de guerra.
+ *
+ * O fundo do banner é dividido na proporção entre os dois primeiros colocados,
+ * e os candidatos ficam nas pontas da corda, sobrepostos ao próprio território
+ * que conquistaram. A divisão move-se a cada bloco.
  *
  * A posição é fixada pelo número do candidato, não por quem está à frente. Se
  * os lados trocassem durante a apuração, o painel estaria contando uma
  * história em vez de mostrar um número.
  *
- * O cabo de guerra é CÁLCULO, não dado do TSE: o divisor fica na proporção
- * entre os dois primeiros colocados, ignorando demais candidatos, brancos e
- * nulos. Os percentuais nos cards ao lado, esses sim, são os publicados pelo
- * TSE sobre o total de votos válidos. Bases diferentes de propósito.
+ * O cabo é CÁLCULO, não dado do TSE: a divisão fica na proporção entre os dois
+ * primeiros, ignorando demais candidatos, brancos e nulos. Os percentuais nos
+ * cards, esses sim, são os publicados pelo TSE sobre o total de votos válidos.
+ * Bases diferentes de propósito.
  */
 export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
   const [fotos, setFotos] = useState<Record<string, Foto>>({});
@@ -67,7 +71,6 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
 
     const antes = anterior.current;
     anterior.current = atual;
-    // Na primeira leitura não existe bloco: o total acumulado não é ganho.
     if (!antes) return;
 
     const dE = esquerda ? esquerda.votos - (antes.get(esquerda.numero) ?? esquerda.votos) : 0;
@@ -89,103 +92,75 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
   const corBloco = corCandidato(bloco?.numero);
 
   return (
-    <div className="flex h-full items-center gap-3 px-3">
-      <Identidade
-        candidato={esquerda}
-        foto={fotos[esquerda?.numero ?? ""]?.foto}
-        lado="esquerda"
+    <div className="relative h-full overflow-hidden">
+      {/* ── Cabo de guerra: fundo do banner inteiro ──────────────── */}
+      {/* Tons escuros nas pontas e vivos junto à divisão: a corda fica
+          legível e o texto sobreposto continua lendo nas extremidades. */}
+      <motion.div
+        className="absolute inset-y-0 left-0"
+        style={{
+          background: `linear-gradient(90deg, ${corE.fraca} 0%, ${corE.cor} 88%, ${corE.forte} 100%)`,
+        }}
+        animate={{ width: `${divisor}%` }}
+        transition={{ type: "spring", stiffness: 55, damping: 18 }}
+      />
+      <motion.div
+        className="absolute inset-y-0 right-0"
+        style={{
+          background: `linear-gradient(270deg, ${corD.fraca} 0%, ${corD.cor} 88%, ${corD.forte} 100%)`,
+        }}
+        animate={{ width: `${100 - divisor}%` }}
+        transition={{ type: "spring", stiffness: 55, damping: 18 }}
       />
 
-      {/* ── Cabo de guerra ──────────────────────────────────────── */}
-      <div className="flex w-[45%] shrink-0 items-center gap-3">
-        <CardPercentual candidato={esquerda} cor={corE} />
+      {/* Véu escuro: garante contraste do texto sobre as duas cores. */}
+      <div className="absolute inset-0 bg-black/45" />
 
-        <div className="min-w-0 flex-1">
-          <div className="relative h-[34px] overflow-hidden rounded-sm bg-[#05090d] ring-1 ring-[var(--borda)]">
-            <motion.div
-              className="absolute inset-y-0 left-0"
-              style={{
-                backgroundColor: corE.cor,
-                boxShadow: `inset -16px 0 26px -12px ${corE.forte}`,
-              }}
-              animate={{ width: `${divisor}%` }}
-              transition={{ type: "spring", stiffness: 60, damping: 18 }}
-            />
-            <motion.div
-              className="absolute inset-y-0 right-0"
-              style={{
-                backgroundColor: corD.cor,
-                boxShadow: `inset 16px 0 26px -12px ${corD.forte}`,
-              }}
-              animate={{ width: `${100 - divisor}%` }}
-              transition={{ type: "spring", stiffness: 60, damping: 18 }}
-            />
+      {/* Única marca fixa: o centro, em preto. A divisão móvel não recebe
+          marcador — a mudança de cor já a indica. */}
+      <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-black" />
 
-            {/* Totais absolutos dentro da barra, nas extremidades. */}
-            <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center font-mono text-[14px] font-bold text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,.9)]">
-              {inteiro(vE)}
-            </span>
-            <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center font-mono text-[14px] font-bold text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,.9)]">
-              {inteiro(vD)}
-            </span>
+      {/* Estouro de luz na chegada de bloco, no ponto da divisão. */}
+      {bloco && (
+        <motion.div
+          key={`fulgor-${bloco.id}`}
+          className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            left: `${divisor}%`,
+            background: `radial-gradient(circle, ${corBloco.forte} 0%, transparent 68%)`,
+          }}
+          initial={{ width: 16, height: 16, opacity: 0.95 }}
+          animate={{ width: 300, height: 220, opacity: 0 }}
+          transition={{ duration: 1.3, ease: "easeOut" }}
+        />
+      )}
 
-            {/* Marca do empate: risca fixa em 50%, preta. */}
-            <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-black" />
+      {/* ── Conteúdo sobreposto ──────────────────────────────────── */}
+      <div className="relative flex h-full items-center gap-3 px-4">
+        <Identidade
+          candidato={esquerda}
+          foto={fotos[esquerda?.numero ?? ""]?.foto}
+          lado="esquerda"
+        />
 
-            {/* Nó da corda: a divisão real, sem aura. O halo permanente que
-                ficava aqui competia com os numeros dentro da barra. */}
-            <motion.div
-              className="absolute top-1/2 h-[38px] w-[3px] -translate-x-1/2 -translate-y-1/2 bg-black"
-              animate={{ left: `${divisor}%` }}
-              transition={{ type: "spring", stiffness: 60, damping: 18 }}
-            />
+        <div className="flex shrink-0 items-center gap-3">
+          <CardPercentual candidato={esquerda} cor={corE} />
 
-            {/* Fulgor do bloco: estouro de luz na divisão, na cor de quem
-                puxou. É o sinal mais visível da chegada de votos. */}
-            {bloco && (
-              <motion.div
-                key={`fulgor-${bloco.id}`}
-                className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                style={{
-                  left: `${divisor}%`,
-                  background: `radial-gradient(circle, ${corBloco.forte} 0%, transparent 68%)`,
-                }}
-                initial={{ width: 10, height: 10, opacity: 1 }}
-                animate={{ width: 150, height: 90, opacity: 0 }}
-                transition={{ duration: 1.1, ease: "easeOut" }}
-              />
-            )}
-            {bloco && (
-              <motion.div
-                key={`traco-${bloco.id}`}
-                className="pointer-events-none absolute top-1/2 h-[42px] w-[6px] -translate-x-1/2 -translate-y-1/2"
-                style={{
-                  left: `${divisor}%`,
-                  background: "#ffffff",
-                  boxShadow: `0 0 26px 8px ${corBloco.forte}`,
-                }}
-                initial={{ opacity: 1, scaleY: 1.3 }}
-                animate={{ opacity: 0, scaleY: 1 }}
-                transition={{ duration: 0.85, ease: "easeOut" }}
-              />
-            )}
-          </div>
-
-          <div className="mt-1.5 flex items-center justify-center gap-2">
+          <div className="w-[150px] shrink-0 text-center">
             <Origem tipo="calculo" />
-            <span className="font-mono text-[11px] text-[var(--amarelo)]">
+            <p className="mt-1 font-mono text-[17px] font-bold leading-none text-[var(--amarelo)]">
               {inteiro(dados.derivado.diferenca_absoluta)}
-            </span>
-            <span className="text-[10px] text-[var(--texto-fraco)]">
+            </p>
+            <p className="mt-0.5 text-[10px] text-white/70">
               {dados.derivado.diferenca_percentual
-                ? `${dados.derivado.diferenca_percentual.replace(".", ",")} p.p. de diferença`
-                : "diferença indisponível"}
-            </span>
+                ? `${dados.derivado.diferenca_percentual.replace(".", ",")} p.p.`
+                : "—"}
+            </p>
 
             {bloco && (
-              <motion.span
+              <motion.p
                 key={`rot-${bloco.id}`}
-                className="flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold"
+                className="mt-1 flex items-center justify-center gap-1 font-mono text-[11px] font-bold"
                 style={{ color: corBloco.forte }}
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: [0, 1, 1, 0], y: 0 }}
@@ -193,27 +168,24 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
               >
                 <span>{bloco.lado === "esquerda" ? "◀" : "▶"}</span>
                 {bloco.numero} +{inteiro(bloco.delta)}
-                <span className="font-normal text-[var(--texto-fraco)]">
-                  no bloco
-                </span>
-              </motion.span>
+              </motion.p>
             )}
           </div>
+
+          <CardPercentual candidato={direita} cor={corD} />
         </div>
 
-        <CardPercentual candidato={direita} cor={corD} />
+        <Identidade
+          candidato={direita}
+          foto={fotos[direita?.numero ?? ""]?.foto}
+          lado="direita"
+        />
       </div>
-
-      <Identidade
-        candidato={direita}
-        foto={fotos[direita?.numero ?? ""]?.foto}
-        lado="direita"
-      />
     </div>
   );
 }
 
-/** Percentual oficial do TSE, em card próprio. */
+/** Percentual oficial do TSE, em card próprio sobre a corda. */
 function CardPercentual({
   candidato,
   cor,
@@ -223,20 +195,20 @@ function CardPercentual({
 }) {
   return (
     <div
-      className="shrink-0 rounded-sm px-3 py-2 text-center"
+      className="shrink-0 rounded-sm px-3 py-2 text-center backdrop-blur-sm"
       style={{
-        background: "var(--cartao-interno)",
-        border: `1px solid ${cor.cor}`,
-        boxShadow: `0 0 20px -6px ${cor.cor}, inset 0 0 22px -14px ${cor.forte}`,
+        background: "rgba(0,0,0,.62)",
+        border: `1px solid ${cor.forte}`,
+        boxShadow: `0 0 24px -8px ${cor.forte}`,
       }}
     >
       <p
         className="font-mono text-[46px] font-bold leading-none tracking-tight"
-        style={{ color: cor.forte, textShadow: `0 0 30px ${cor.fraca}` }}
+        style={{ color: cor.forte }}
       >
         {percentual(candidato?.percentual)}
       </p>
-      <p className="mt-0.5 text-[9px] tracking-[0.14em] text-[var(--texto-fraco)]">
+      <p className="mt-0.5 text-[9px] tracking-[0.14em] text-white/60">
         DOS VOTOS VÁLIDOS
       </p>
     </div>
@@ -265,8 +237,11 @@ function Identidade({
       }`}
     >
       <div
-        className="relative h-[182px] w-[146px] shrink-0 overflow-hidden rounded-sm"
-        style={{ border: `2px solid ${cor.cor}`, boxShadow: `0 0 34px ${cor.fraca}` }}
+        className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-sm"
+        style={{
+          border: `2px solid ${cor.forte}`,
+          boxShadow: `0 0 30px -4px rgba(0,0,0,.9)`,
+        }}
       >
         {foto ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -288,38 +263,29 @@ function Identidade({
       </div>
 
       <div className="min-w-0">
-        {/* Sem `truncate`: "FLAVIO BOLSONARO" nao cabia na largura que
-            sobrou depois de a foto crescer, e o nome saia cortado. */}
-        <h3
-          className="text-[27px] font-bold leading-[1.05] tracking-tight"
-          style={{ color: cor.forte }}
-        >
+        <h3 className="text-[27px] font-bold leading-[1.05] tracking-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.95)]">
           {nome}
         </h3>
 
         <p className={`mt-1.5 flex items-center gap-2 ${aDireita ? "justify-end" : ""}`}>
           <span
             className="rounded-sm px-1.5 py-0.5 font-mono text-[12px] font-bold"
-            style={{ background: cor.cor, color: "#fff" }}
+            style={{ background: cor.forte, color: "#000" }}
           >
             {candidato.partido}
           </span>
           {candidato.situacao && (
-            <span className="truncate text-[11px] text-[var(--texto-fraco)]">
+            <span className="truncate text-[11px] text-white/70">
               {candidato.situacao}
             </span>
           )}
         </p>
 
-        <p
-          className={`mt-2 flex items-baseline gap-1.5 ${aDireita ? "justify-end" : ""}`}
-        >
-          <span className="font-mono text-[30px] font-bold leading-none text-[var(--texto)]">
+        <p className={`mt-2 flex items-baseline gap-1.5 ${aDireita ? "justify-end" : ""}`}>
+          <span className="font-mono text-[30px] font-bold leading-none text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.95)]">
             {inteiro(candidato.votos)}
           </span>
-          <span className="text-[11px] tracking-wider text-[var(--texto-fraco)]">
-            VOTOS
-          </span>
+          <span className="text-[11px] tracking-wider text-white/70">VOTOS</span>
         </p>
       </div>
     </div>

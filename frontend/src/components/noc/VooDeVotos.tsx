@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ResumoUf } from "@/lib/api";
 import { corCandidato } from "@/lib/tema";
 
@@ -8,17 +8,14 @@ import { corCandidato } from "@/lib/tema";
 export type Voo = {
   id: number;
   numero: string;
-  /** Origem, em coordenadas do SVG do mapa. */
+  /** Caminho em coordenadas do mapa, em px (o viewBox do SVG é 1:1 com o CSS). */
+  caminho: string;
   x1: number;
   y1: number;
-  /** Destino: a borda do lado do candidato. */
-  x2: number;
-  y2: number;
-  /** Controle da curva. */
-  cx: number;
-  cy: number;
-  votos: number;
+  cor: string;
+  espessura: number;
   duracao: number;
+  votos: number;
 };
 
 /**
@@ -64,34 +61,39 @@ export function useVoosDeVotos(
         if (numero !== "13" && numero !== "22") continue;
 
         const paraEsquerda = numero === "13";
-        const x2 = paraEsquerda ? -40 : largura + 40;
-        const y2 = -60;
+        // Destino: canto superior do lado do candidato, onde fica a foto dele.
+        const x2 = paraEsquerda ? -30 : largura + 30;
+        const y2 = -50;
 
-        // Curva com desvio vertical, para os voos não se sobreporem.
         const mx = (centro[0] + x2) / 2;
         const my = (centro[1] + y2) / 2;
+        const cx = mx + (paraEsquerda ? -70 : 70);
+        const cy = my - 80;
 
         novos.push({
           id: ++seq.current,
           numero,
+          caminho: `M ${centro[0].toFixed(1)} ${centro[1].toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
           x1: centro[0],
           y1: centro[1],
-          x2,
-          y2,
-          cx: mx + (paraEsquerda ? -60 : 60),
-          cy: my - 70,
+          cor: corCandidato(numero).forte,
+          // Lote de 1 a 120 mil votos mapeado em 6 a 18 px. Generoso de
+          // proposito: num painel de parede visto de longe, pacote pequeno
+          // demais simplesmente nao e percebido.
+          espessura: 6 + (Math.min(delta, 120_000) / 120_000) * 12,
+          // Lento o bastante para a trajetoria ser lida, nao apenas notada.
+          duracao: 2.8 + Math.random() * 1.4,
           votos: delta,
-          duracao: 1.5 + Math.random() * 0.9,
         });
       }
     }
 
     if (novos.length === 0) return;
-    setVoos((v) => [...v, ...novos].slice(-90));
+    setVoos((v) => [...v, ...novos].slice(-120));
 
     const t = setTimeout(
       () => setVoos((v) => v.filter((x) => !novos.some((n) => n.id === x.id))),
-      2800,
+      4600,
     );
     return () => clearTimeout(t);
   }, [ufs, centros, largura, altura]);
@@ -100,85 +102,88 @@ export function useVoosDeVotos(
 }
 
 /**
- * Camada dos voos sobre o mapa.
+ * Camada dos voos, em HTML sobre o mapa.
  *
- * Leitura: cada risco é um lote de votos saindo do estado onde foi apurado em
- * direção ao candidato que o recebeu, na cor dele. A espessura acompanha o
- * tamanho do lote, de modo que São Paulo entregando 100 mil votos se distingue
- * de Roraima entregando 500.
+ * Deliberadamente NÃO usa SMIL (`animateMotion`). Animação SMIL com `begin`
+ * implícito não dispara em elemento inserido no DOM depois do carregamento: a
+ * linha de tempo do documento já passou do instante de início, o navegador
+ * considera a animação encerrada e aplica direto o estado final. Era esse o
+ * motivo de os voos não aparecerem, enquanto o pulso do estado — que é
+ * animação CSS — funcionava.
  *
- * É representação de dado — delta entre snapshots, portanto CÁLCULO —, não
- * decoração. Por isso fica dentro do painel do mapa, que já carrega o selo, e
- * não na camada ambiental de fundo.
+ * `offset-path` com animação CSS não tem esse problema: começa quando o
+ * elemento entra na árvore.
+ *
+ * As coordenadas são as mesmas do SVG do mapa, porque o `viewBox` tem a
+ * dimensão exata do container em px — a razão é 1:1.
+ *
+ * Leitura: cada pacote é um lote de votos saindo do estado onde foi apurado em
+ * direção ao candidato que o recebeu, na cor dele, com tamanho proporcional ao
+ * lote. É representação de dado, não decoração.
  */
-export function CamadaDeVoos({ voos }: { voos: Voo[] }) {
-  const porVoo = useMemo(
-    () =>
-      voos.map((v) => {
-        const c = corCandidato(v.numero);
-        // Lote de 1 a 120 mil votos mapeado em espessura de 1 a 4.
-        const esp = 1 + Math.min(v.votos, 120_000) / 120_000 * 3;
-        return { ...v, cor: c.forte, esp };
-      }),
-    [voos],
-  );
-
+export function CamadaDeVoos({
+  voos,
+  largura,
+  altura,
+}: {
+  voos: Voo[];
+  largura: number;
+  altura: number;
+}) {
   return (
-    <g aria-hidden>
-      {porVoo.map((v) => {
-        const d = `M${v.x1},${v.y1} Q${v.cx},${v.cy} ${v.x2},${v.y2}`;
-        return (
-          <g key={v.id}>
-            {/* Rastro que surge e desaparece. */}
-            <path
-              d={d}
-              fill="none"
-              stroke={v.cor}
-              strokeWidth={v.esp * 0.5}
-              strokeLinecap="round"
-              opacity={0}
-              filter="url(#brilho)"
-            >
-              <animate
-                attributeName="opacity"
-                values="0;0.5;0"
-                dur={`${v.duracao}s`}
-                fill="freeze"
-              />
-            </path>
+    <div
+      className="pointer-events-none absolute inset-0 overflow-visible"
+      aria-hidden
+    >
+      {/* Rastro da trajetória, em SVG com traço animado por CSS. */}
+      <svg
+        className="absolute inset-0 overflow-visible"
+        width={largura}
+        height={altura}
+        viewBox={`0 0 ${largura} ${altura}`}
+      >
+        {voos.map((v) => (
+          <path
+            key={`r-${v.id}`}
+            d={v.caminho}
+            fill="none"
+            stroke={v.cor}
+            strokeWidth={v.espessura * 0.42}
+            strokeLinecap="round"
+            className="rastro-voo"
+            style={{ animationDuration: `${v.duracao}s` }}
+          />
+        ))}
+      </svg>
 
-            {/* Pacote em transito. */}
-            <circle r={v.esp} fill={v.cor} filter="url(#brilho)">
-              <animateMotion dur={`${v.duracao}s`} path={d} fill="freeze" />
-              <animate
-                attributeName="opacity"
-                values="1;1;0"
-                keyTimes="0;0.75;1"
-                dur={`${v.duracao}s`}
-                fill="freeze"
-              />
-            </circle>
+      {/* Pacotes em trânsito. */}
+      {voos.map((v) => (
+        <span
+          key={v.id}
+          className="pacote-voo"
+          style={{
+            offsetPath: `path("${v.caminho}")`,
+            width: v.espessura,
+            height: v.espessura,
+            background: v.cor,
+            boxShadow: `0 0 ${v.espessura * 2.4}px ${v.espessura * 0.7}px ${v.cor}`,
+            animationDuration: `${v.duracao}s`,
+          }}
+        />
+      ))}
 
-            {/* Clarao na saida, no estado de origem. */}
-            <circle
-              cx={v.x1}
-              cy={v.y1}
-              fill="none"
-              stroke={v.cor}
-              strokeWidth={1.4}
-              opacity={0.9}
-            >
-              <animate attributeName="r" values="1;16" dur="0.9s" fill="freeze" />
-              <animate
-                attributeName="opacity"
-                values="0.9;0"
-                dur="0.9s"
-                fill="freeze"
-              />
-            </circle>
-          </g>
-        );
-      })}
-    </g>
+      {/* Clarão na saída, no estado de origem. */}
+      {voos.map((v) => (
+        <span
+          key={`s-${v.id}`}
+          className="saida-voo"
+          style={{
+            left: v.x1,
+            top: v.y1,
+            borderColor: v.cor,
+          }}
+        />
+      ))}
+    </div>
   );
 }
