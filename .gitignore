@@ -13,3 +13,6 @@ node_modules/
 
 # Material de referencia clonado, nao faz parte do projeto
 vendor/
+
+# Artefatos de inspecao do Playwright MCP (snapshots, logs de console).
+.playwright-mcp/
