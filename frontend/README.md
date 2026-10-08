@@ -23,6 +23,23 @@ Para desenvolver contra a VM sem expor porta de API, abra um túnel:
 ssh -N -L 8000:127.0.0.1:8000 -L 8001:127.0.0.1:8001 pp@<ip-da-vm>
 ```
 
+## Testes
+
+Vitest com jsdom e Testing Library.
+
+```bash
+npm test          # execução única
+npm run test:watch
+```
+
+Os testes rodam com o fuso fixado em `America/Sao_Paulo` (`vitest.config.mts`).
+Parte do código compara datas pelo relógio local — `MarcaDeHorario` decide se o
+registro é de outro dia com `toDateString()` —, então deixar o fuso por conta da
+máquina faria o mesmo teste passar na estação de trabalho e falhar na CI.
+
+Cobertura atual: `src/lib/format.ts`, `MarcaDeHorario` (horário e idade do
+registro do TSE) e `useVoosDeVotos` (um voo por estado por bloco).
+
 ## Publicar na VM
 
 O `next start` monta o mapa de assets no boot. Um build feito com o serviço
@@ -73,5 +90,5 @@ contador de votos troca direto, porque ali o dado é o número.
 
 ## Pendente
 
-Não há suíte de testes no frontend. A lógica de data e idade do selo de
-registro, as curvas dos voos e os formatadores estão verificados só à mão.
+Sem cobertura: mapa, placar e telemetria. A camada de análise estatística
+ainda não existe.
