@@ -23,9 +23,8 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ## 1. Até D-7 (até 18/10)
 
-- [ ] **IP fixo da VM.** Hoje é `172.25.97.56` via Default Switch (NAT), que
-      muda a cada reboot do host Windows. Resolver com switch externo na LAN ou
-      reserva de DHCP. Enquanto for dinâmico, todo acesso quebra após reboot.
+- [ ] **IP fixo da VM** — ver §1.1. Postergado por decisão do responsável; o
+      procedimento roda quando ele pedir com a frase **"fixar ip"**.
 - [ ] **Espaço em disco.** Hoje: 12 GB livres de 19 GB. A estimativa para a
       noite é abaixo de 1 GB de bruto, mas o LVM tem espaço não alocado:
       `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`
@@ -34,6 +33,54 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 - [ ] **Pré-registro da metodologia estatística** commitado e datado, se a
       análise for exibida. Parâmetro ajustado depois da apuração não tem
       credibilidade nenhuma.
+
+### 1.1 IP fixo da VM — procedimento
+
+**Estado atual:** a VM usa o `Default Switch` do Hyper-V, que e NAT com DHCP.
+O endereco muda a cada reboot do host Windows. Ja trocou de `172.25.97.56`
+para `172.24.159.195`.
+
+**Por que importa:** perder o endereco no meio da apuracao de 25/10 custa dado
+que nao se recupera. Precisa estar resolvido antes de D-1.
+
+**Quando executar:** quando o responsavel pedir — a frase combinada e
+**"fixar ip"**. Ate entao, basta reconectar no endereco novo e seguir.
+
+Descobrir o endereco atual, no host:
+
+```powershell
+Get-VM -Name "PE2026" | Select-Object -ExpandProperty NetworkAdapters | Select-Object IPAddresses
+```
+
+#### Opcao A — switch externo na LAN (recomendada)
+
+Da a VM um IP da sua rede, acessivel de outros aparelhos. Requer PowerShell
+**elevado** no host, e derruba a rede do host por alguns segundos ao criar o
+switch.
+
+```powershell
+New-VMSwitch -Name "PE2026-Ext" -NetAdapterName "Wi-Fi" -AllowManagementOS $true; Connect-VMNetworkAdapter -VMName "PE2026" -SwitchName "PE2026-Ext"
+```
+
+Depois, reservar o IP no DHCP do roteador pelo MAC da VM, ou fixar via netplan
+dentro do Ubuntu.
+
+#### Opcao B — IP fixo no Ubuntu, mantendo o Default Switch
+
+Menos mexida no host, mas o painel continua acessivel somente da propria
+maquina. A faixa do Default Switch muda quando o Windows o recria, entao esta
+opcao reduz o problema sem elimina-lo.
+
+Dentro da VM, descobrir a faixa e o gateway vigentes:
+
+```bash
+ip -4 addr show scope global && ip route | grep default
+```
+
+Depois escrever o netplan com um endereco dentro dessa faixa e aplicar com
+`sudo netplan apply`. **Confirmar o acesso por SSH antes de encerrar a
+sessao**: netplan errado deixa a VM alcancavel somente pelo console do Hyper-V.
+
 
 ## 2. Ensaio geral — até D-3 (até 22/10)
 
