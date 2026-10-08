@@ -20,6 +20,23 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Testes
+
+Vitest com jsdom e Testing Library.
+
+```bash
+npm test          # execução única
+npm run test:watch
+```
+
+Os testes rodam com o fuso fixado em `America/Sao_Paulo` (`vitest.config.mts`).
+Parte do código compara datas pelo relógio local — `MarcaDeHorario` decide se o
+registro é de outro dia com `toDateString()` —, então deixar o fuso por conta da
+máquina faria o mesmo teste passar na estação de trabalho e falhar na CI.
+
+Cobertura atual: `src/lib/format.ts`, `MarcaDeHorario` (horário e idade do
+registro do TSE) e `useVoosDeVotos` (um voo por estado por bloco).
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
