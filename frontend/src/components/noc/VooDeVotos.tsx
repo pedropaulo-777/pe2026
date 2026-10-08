@@ -58,7 +58,12 @@ export function useVoosDeVotos(
     const agora = performance.now();
     const intervalo = instanteAnterior.current ? agora - instanteAnterior.current : 6000;
     instanteAnterior.current = agora;
-    const janela = Math.min(Math.max(intervalo * 0.62, 900), 5200) / 1000;
+    const janela = Math.min(Math.max(intervalo * 0.58, 900), 5200) / 1000;
+    // Duracao tambem derivada do intervalo: `janela + duracao` precisa caber
+    // dentro de um bloco, senao as geracoes se sobrepoem e o mapa passa a
+    // exibir dois blocos ao mesmo tempo -- o que faz o numero de pacotes
+    // dobrar e desfaz a leitura de "um voo por estado por bloco".
+    const duracaoBase = Math.min(Math.max((intervalo / 1000) * 0.34, 1.1), 3.2);
 
     const novos: Voo[] = [];
 
@@ -68,52 +73,64 @@ export function useVoosDeVotos(
       const centro = centros.get(sigla);
       if (!centro) continue;
 
-      for (const [numero, votos] of Object.entries(porCand)) {
-        const delta = votos - (antesUf[numero] ?? votos);
-        if (delta <= 0) continue;
-        // Só os dois do 2º turno têm lado definido na tela.
-        if (numero !== "13" && numero !== "22") continue;
+      // Um voo por estado, por bloco.
+      //
+      // A direção é dada por quem recebeu MAIS votos naquele estado naquele
+      // bloco — não pela liderança acumulada da UF. A espessura é o ganho
+      // desse candidato, não o total do lote: dizer "X recebeu N votos deste
+      // estado neste bloco" é verdadeiro; usar o total do estado inflaria o
+      // que foi para ele.
+      //
+      // O custo da regra é que um bloco quase empatado dentro do estado
+      // aparece como um voo só. O detalhe por candidato continua no hover do
+      // estado e na tabela lateral.
+      const d13 = (porCand["13"] ?? 0) - (antesUf["13"] ?? porCand["13"] ?? 0);
+      const d22 = (porCand["22"] ?? 0) - (antesUf["22"] ?? porCand["22"] ?? 0);
+      if (d13 <= 0 && d22 <= 0) continue;
 
-        const paraEsquerda = numero === "13";
-        // Destino: canto superior do lado do candidato, onde fica a foto dele.
-        const x2 = paraEsquerda ? -30 : largura + 30;
-        const y2 = -50;
+      const numero = d13 >= d22 ? "13" : "22";
+      const delta = Math.max(d13, d22);
+      if (delta <= 0) continue;
 
-        const mx = (centro[0] + x2) / 2;
-        const my = (centro[1] + y2) / 2;
-        const cx = mx + (paraEsquerda ? -70 : 70);
-        const cy = my - 80;
+      const paraEsquerda = numero === "13";
+      // Destino: canto superior do lado do candidato, onde fica a foto dele.
+      const x2 = paraEsquerda ? -30 : largura + 30;
+      const y2 = -50;
 
-        novos.push({
-          id: ++seq.current,
-          numero,
-          caminho: `M ${centro[0].toFixed(1)} ${centro[1].toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-          x1: centro[0],
-          y1: centro[1],
-          cor: corCandidato(numero).forte,
-          // Lote de 1 a 120 mil votos mapeado em 6 a 18 px. Generoso de
-          // proposito: num painel de parede visto de longe, pacote pequeno
-          // demais simplesmente nao e percebido.
-          espessura: 6 + (Math.min(delta, 120_000) / 120_000) * 12,
-          // Lento o bastante para a trajetoria ser lida, nao apenas notada.
-          duracao: 2.8 + Math.random() * 1.4,
-          // Partida espalhada na janela do bloco. Lotes grandes saem antes:
-          // numa apuracao real, os municipios maiores totalizam em lotes que
-          // chegam primeiro, e o escalonamento acompanha isso em vez de ser
-          // puramente aleatorio.
-          atraso:
-            Math.random() * janela * 0.72 +
-            (1 - Math.min(delta, 120_000) / 120_000) * janela * 0.28,
-          votos: delta,
-        });
-      }
+      const mx = (centro[0] + x2) / 2;
+      const my = (centro[1] + y2) / 2;
+      const cx = mx + (paraEsquerda ? -70 : 70);
+      const cy = my - 80;
+
+      novos.push({
+        id: ++seq.current,
+        numero,
+        caminho: `M ${centro[0].toFixed(1)} ${centro[1].toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+        x1: centro[0],
+        y1: centro[1],
+        cor: corCandidato(numero).forte,
+        // Lote de 1 a 120 mil votos mapeado em 6 a 18 px. Generoso de
+        // proposito: num painel de parede visto de longe, pacote pequeno
+        // demais simplesmente nao e percebido.
+        espessura: 6 + (Math.min(delta, 120_000) / 120_000) * 12,
+        // Lento o bastante para a trajetoria ser lida, nao apenas notada.
+        duracao: duracaoBase * (0.85 + Math.random() * 0.3),
+        // Partida espalhada na janela do bloco. Lotes grandes saem antes:
+        // numa apuracao real, os municipios maiores totalizam em lotes que
+        // chegam primeiro, e o escalonamento acompanha isso em vez de ser
+        // puramente aleatorio.
+        atraso:
+          Math.random() * janela * 0.72 +
+          (1 - Math.min(delta, 120_000) / 120_000) * janela * 0.28,
+        votos: delta,
+      });
     }
 
     if (novos.length === 0) return;
-    setVoos((v) => [...v, ...novos].slice(-120));
+    setVoos((v) => [...v, ...novos].slice(-60));
 
-    // Vida util cobre o maior atraso somado a maior duracao, com folga.
-    const vida = (janela + 4.2 + 0.6) * 1000;
+    // Vida util cobre o maior atraso somado a maior duracao, com folga curta.
+    const vida = (janela + duracaoBase * 1.15 + 0.25) * 1000;
     const t = setTimeout(
       () => setVoos((v) => v.filter((x) => !novos.some((n) => n.id === x.id))),
       vida,
