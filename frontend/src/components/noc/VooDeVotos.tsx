@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ResumoUf } from "@/lib/api";
+import { useMovimentoReduzido } from "@/hooks/useMovimentoReduzido";
 import { corCandidato } from "@/lib/tema";
 
 /** Um lote de votos saindo de um estado em direção a um candidato. */
@@ -255,15 +256,10 @@ export function CamadaDeVoos({
   // Movimento reduzido: o pacote fica na origem e apenas surge e some. O dado
   // continua na tela — qual candidato recebeu os votos de qual estado —, o que
   // sai é o deslocamento.
-  const [semMovimento, setSemMovimento] = useState(false);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const mq = matchMedia("(prefers-reduced-motion: reduce)");
-    const ler = () => setSemMovimento(mq.matches);
-    ler();
-    mq.addEventListener?.("change", ler);
-    return () => mq.removeEventListener?.("change", ler);
-  }, []);
+  //
+  // Respeita a preferência do sistema, mas quem opera o painel pode liberar o
+  // movimento naquela tela pelo botão no topo. Ver `useMovimentoReduzido`.
+  const { reduzido: semMovimento } = useMovimentoReduzido();
 
   useEffect(() => {
     let vivo = true;
