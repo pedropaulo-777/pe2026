@@ -179,24 +179,65 @@ export function useVoosDeVotos(
 }
 
 /**
- * Camada dos voos, em HTML sobre o mapa.
+ * Suavização equivalente a `cubic-bezier(0.3, 0, 0.5, 1)`, que era a curva de
+ * tempo da antiga animação CSS. Resolve o x por Newton e devolve o y.
+ */
+function suavizar(t: number): number {
+  const cx = 3 * 0.3;
+  const bx = 3 * (0.5 - 0.3) - cx;
+  const ax = 1 - cx - bx;
+  const by = 3 * 1;
+  const ay = 1 - by;
+
+  let x = t;
+  for (let i = 0; i < 5; i++) {
+    const erro = ((ax * x + bx) * x + cx) * x - t;
+    const d = (3 * ax * x + 2 * bx) * x + cx;
+    if (Math.abs(d) < 1e-6) break;
+    x -= erro / d;
+  }
+  return (ay * x + by) * x * x;
+}
+
+/** Opacidade e escala ao longo do voo, como nos antigos keyframes `voar`. */
+function fase(t: number): { opacidade: number; escala: number } {
+  if (t < 0.14) {
+    const u = t / 0.14;
+    return { opacidade: 0.62 * u, escala: 0.5 + 0.5 * u };
+  }
+  if (t < 0.8) return { opacidade: 0.62, escala: 1 };
+  const u = (t - 0.8) / 0.2;
+  return { opacidade: 0.62 * (1 - u), escala: 1 - 0.3 * u };
+}
+
+/**
+ * Camada dos voos, dentro do SVG do mapa.
  *
- * Deliberadamente NÃO usa SMIL (`animateMotion`). Animação SMIL com `begin`
- * implícito não dispara em elemento inserido no DOM depois do carregamento: a
- * linha de tempo do documento já passou do instante de início, o navegador
- * considera a animação encerrada e aplica direto o estado final. Era esse o
- * motivo de os voos não aparecerem, enquanto o pulso do estado — que é
- * animação CSS — funcionava.
+ * ## Por que a posição é calculada aqui, e não pelo CSS
  *
- * `offset-path` com animação CSS não tem esse problema: começa quando o
- * elemento entra na árvore.
+ * A versão anterior movia o pacote com `offset-path` mais `offset-distance`
+ * animado por CSS. Funcionava numa máquina e **não funcionava em outras da
+ * mesma rede**: `offset-path: path()` só existe no Safari a partir da 16 e no
+ * Firefox a partir da 72. Onde falta suporte, a declaração é ignorada em
+ * silêncio, o pacote fica parado no canto do container, e o usuário vê apenas
+ * o rastro — que é SVG puro com `stroke-dasharray` e funciona em todo lugar.
  *
- * As coordenadas são as mesmas do SVG do mapa, porque o `viewBox` tem a
- * dimensão exata do container em px — a razão é 1:1.
+ * Falha por capacidade do navegador é silenciosa: não aparece em log, não
+ * aparece em teste, e só se descobre olhando outra tela.
+ *
+ * Agora o pacote é um `<circle>` no mesmo SVG do rastro, e a posição vem de
+ * `getPointAtLength` sobre o próprio caminho desenhado. Isso existe desde o
+ * SVG 1.1: qualquer navegador capaz de desenhar o mapa consegue mover o
+ * pacote. E, por amostrar o mesmo elemento que o rastro, o pacote segue
+ * exatamente a linha visível — não há como os dois divergirem.
+ *
+ * Continua valendo o motivo de não usarmos SMIL: `animateMotion` com `begin`
+ * implícito não dispara para elemento inserido depois do carregamento, porque
+ * a linha de tempo do documento já passou do instante de início.
  *
  * Leitura: cada pacote é um lote de votos saindo do estado onde foi apurado em
  * direção ao candidato que o recebeu, na cor dele, com tamanho proporcional ao
- * lote. É representação de dado, não decoração.
+ * lote dentro do bloco. É representação de dado, não decoração.
  */
 export function CamadaDeVoos({
   voos,
@@ -207,27 +248,117 @@ export function CamadaDeVoos({
   largura: number;
   altura: number;
 }) {
+  const trilhas = useRef(new Map<number, SVGPathElement>());
+  const bolinhas = useRef(new Map<number, SVGCircleElement>());
+  const nascimento = useRef(new Map<number, number>());
+
+  // Movimento reduzido: o pacote fica na origem e apenas surge e some. O dado
+  // continua na tela — qual candidato recebeu os votos de qual estado —, o que
+  // sai é o deslocamento.
+  const [semMovimento, setSemMovimento] = useState(false);
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const ler = () => setSemMovimento(mq.matches);
+    ler();
+    mq.addEventListener?.("change", ler);
+    return () => mq.removeEventListener?.("change", ler);
+  }, []);
+
+  useEffect(() => {
+    let vivo = true;
+    let pedido = 0;
+
+    const quadro = () => {
+      if (!vivo) return;
+      const agora = performance.now();
+
+      for (const v of voos) {
+        const bolinha = bolinhas.current.get(v.id);
+        const trilha = trilhas.current.get(v.id);
+        if (!bolinha || !trilha) continue;
+
+        let inicio = nascimento.current.get(v.id);
+        if (inicio === undefined) {
+          inicio = agora;
+          nascimento.current.set(v.id, inicio);
+        }
+
+        const t = (agora - inicio) / 1000 - v.atraso;
+        if (t < 0 || t > v.duracao) {
+          bolinha.setAttribute("opacity", "0");
+          continue;
+        }
+
+        const progresso = t / v.duracao;
+        const { opacidade, escala } = fase(progresso);
+        bolinha.setAttribute("opacity", String(opacidade));
+        bolinha.setAttribute("r", String((v.espessura / 2) * escala));
+
+        if (semMovimento) {
+          bolinha.setAttribute("cx", String(v.x1));
+          bolinha.setAttribute("cy", String(v.y1));
+          continue;
+        }
+
+        let total = 0;
+        try {
+          total = trilha.getTotalLength();
+        } catch {
+          total = 0;
+        }
+        if (total > 0) {
+          const ponto = trilha.getPointAtLength(suavizar(progresso) * total);
+          bolinha.setAttribute("cx", String(ponto.x));
+          bolinha.setAttribute("cy", String(ponto.y));
+        }
+      }
+
+      pedido = requestAnimationFrame(quadro);
+    };
+
+    pedido = requestAnimationFrame(quadro);
+    return () => {
+      vivo = false;
+      cancelAnimationFrame(pedido);
+    };
+  }, [voos, semMovimento]);
+
+  // Esquece os voos que já saíram: sem isso os mapas acumulariam uma entrada
+  // por pacote pela noite inteira.
+  useEffect(() => {
+    const atuais = new Set(voos.map((v) => v.id));
+    for (const id of [...nascimento.current.keys()]) {
+      if (!atuais.has(id)) {
+        nascimento.current.delete(id);
+        trilhas.current.delete(id);
+        bolinhas.current.delete(id);
+      }
+    }
+  }, [voos]);
+
   return (
     <div
       className="pointer-events-none absolute inset-0 overflow-visible"
       aria-hidden
     >
-      {/* Rastro da trajetória, em SVG com traço animado por CSS. */}
       <svg
         className="absolute inset-0 overflow-visible"
         width={largura}
         height={altura}
         viewBox={`0 0 ${largura} ${altura}`}
       >
+        {/* Rastro: diz de onde o lote saiu. `stroke-dasharray` não depende de
+            recurso recente de CSS. */}
         {voos.map((v) => (
           <path
             key={`r-${v.id}`}
+            ref={(el) => {
+              if (el) trilhas.current.set(v.id, el);
+            }}
             d={v.caminho}
             fill="none"
             stroke={v.cor}
-            /* Traço fino, 1,2 a 2,2 px. Antes era 0,42 da espessura do pacote
-               — até 8 px — e o rastro competia com a malha do mapa em vez de
-               apenas indicar de onde o lote saiu. */
             strokeWidth={Math.max(1.2, v.espessura * 0.14)}
             strokeLinecap="round"
             className="rastro-voo"
@@ -237,24 +368,22 @@ export function CamadaDeVoos({
             }}
           />
         ))}
-      </svg>
 
-      {/* Pacotes em trânsito. */}
-      {voos.map((v) => (
-        <span
-          key={v.id}
-          className="pacote-voo"
-          style={{
-            offsetPath: `path("${v.caminho}")`,
-            width: v.espessura,
-            height: v.espessura,
-            background: v.cor,
-            boxShadow: `0 0 ${v.espessura * 2.4}px ${v.espessura * 0.7}px ${v.cor}`,
-            animationDuration: `${v.duracao}s`,
-            animationDelay: `${v.atraso}s`,
-          }}
-        />
-      ))}
+        {/* Pacote. Posicionado quadro a quadro; começa invisível. */}
+        {voos.map((v) => (
+          <circle
+            key={`p-${v.id}`}
+            ref={(el) => {
+              if (el) bolinhas.current.set(v.id, el);
+            }}
+            cx={v.x1}
+            cy={v.y1}
+            r={v.espessura / 2}
+            fill={v.cor}
+            opacity={0}
+          />
+        ))}
+      </svg>
 
       {/* Clarão na saída, no estado de origem. */}
       {voos.map((v) => (
