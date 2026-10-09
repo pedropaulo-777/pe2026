@@ -30,9 +30,21 @@ import { inteiro } from "@/lib/format";
  * número está na tela, não do alvo anterior: o contador nunca salta nem anda
  * para trás.
  *
- * Com `prefers-reduced-motion` o número troca direto. Aqui a degradação é
- * essa mesmo: o dado é o número, não o movimento — ao contrário dos voos no
- * mapa, onde esconder a animação escondia a informação.
+ * ## Por que esta animação ignora `prefers-reduced-motion`
+ *
+ * Antes ela respeitava a preferência e trocava o número de uma vez. O efeito
+ * prático foi o painel "só atualizar o número" em telas onde o sistema está
+ * com efeitos de animação desligados — e isso é fácil de ter sem perceber,
+ * porque algumas instalações do Windows e sessões de área de trabalho remota
+ * vêm assim por padrão.
+ *
+ * A preferência existe por desconforto vestibular: deslocamento, paralaxe,
+ * coisas atravessando a tela. Um algarismo mudando **no lugar** não desloca
+ * nada — é mais parecido com um valor que se atualiza do que com animação.
+ *
+ * A linha fica aqui: o que atravessa a tela respeita a preferência (os voos no
+ * mapa continuam parando na origem); o que muda de valor sem sair do lugar,
+ * não.
  */
 export function NumeroQueSobe({
   valor,
@@ -54,16 +66,6 @@ export function NumeroQueSobe({
 
     const de = mostrado.current;
     if (de === alvo) {
-      setTexto(inteiro(alvo));
-      return;
-    }
-
-    const semMovimento =
-      typeof matchMedia === "function" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (semMovimento) {
-      mostrado.current = alvo;
       setTexto(inteiro(alvo));
       return;
     }

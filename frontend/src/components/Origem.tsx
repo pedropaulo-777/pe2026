@@ -34,14 +34,29 @@ const ESTILOS: Record<TipoOrigem, { rotulo: string; classe: string; ajuda: strin
   },
 };
 
-export function Origem({ tipo }: { tipo: TipoOrigem }) {
-  const { rotulo, classe, ajuda } = ESTILOS[tipo];
+export function Origem({
+  tipo,
+  rotulo,
+}: {
+  tipo: TipoOrigem;
+  /**
+   * Troca a palavra do selo sem trocar a origem.
+   *
+   * Serve para quando o bloco precisa se identificar — "DIFERENÇA" diz mais
+   * que "CÁLCULO" para quem olha um número solto. A cor, o anel e a explicação
+   * continuam os do tipo, então a distinção que a especificação exige fica de
+   * pé: o selo azul de cálculo não se confunde com o verde de dado oficial,
+   * qualquer que seja a palavra dentro dele.
+   */
+  rotulo?: string;
+}) {
+  const estilo = ESTILOS[tipo];
   return (
     <span
-      title={ajuda}
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${classe}`}
+      title={estilo.ajuda}
+      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${estilo.classe}`}
     >
-      {rotulo}
+      {rotulo ?? estilo.rotulo}
     </span>
   );
 }

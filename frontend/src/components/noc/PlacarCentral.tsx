@@ -173,7 +173,11 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           />
 
           <div className="w-[150px] shrink-0 text-center">
-            <Origem tipo="calculo" />
+            {/* "DIFERENÇA" em vez de "CÁLCULO": num número solto no meio da
+                corda, dizer o que ele é vale mais que dizer de onde veio. A
+                cor e a explicação continuam as do selo de cálculo, então a
+                distinção entre oficial e derivado não se perde. */}
+            <Origem tipo="calculo" rotulo="DIFERENÇA" />
             <p className="mt-1 font-mono text-[17px] font-bold leading-none text-[var(--amarelo)]">
               {inteiro(dados.derivado.diferenca_absoluta)}
             </p>
@@ -498,9 +502,6 @@ function CardPercentual({
         style={{ color: cor.forte }}
       >
         {percentual(candidato?.percentual)}
-      </p>
-      <p className="mt-0.5 text-[9px] tracking-[0.14em] text-white/60">
-        DOS VOTOS VÁLIDOS
       </p>
 
       <p

@@ -18,6 +18,7 @@ import {
 } from "@/components/noc/PlacarCentral";
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
+import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
 import { SeletorTema } from "@/components/noc/SeletorTema";
 import { Evolucao } from "@/components/noc/Evolucao";
 
@@ -99,6 +100,8 @@ export default function Painel() {
               {inteiro(status?.snapshots_total)}
             </span>
           </span>
+
+          <MovimentoReduzido />
 
           <SeletorTema />
 
