@@ -9,6 +9,7 @@ import { corCandidato, nomeExibicao } from "@/lib/tema";
 import type { Geo } from "../mapa-tipos";
 import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
 import { CamadaDeVoos, useVoosDeVotos } from "./VooDeVotos";
+import { useMovimentoReduzido } from "@/hooks/useMovimentoReduzido";
 
 type Pulso = { id: number; x: number; y: number; cor: string };
 
@@ -309,6 +310,20 @@ export function MapaNOC({
  * A inclinação é de 45° sempre que couber, e fica mais íngreme quando o estado
  * está perto da faixa — por isso cada estado tem seu próprio ângulo, sem que
  * nenhum deles precise ser escolhido à mão.
+ *
+ * ## O feixe
+ *
+ * A linha não nasce pronta: ela é desenhada do estado até o bloco, e o bloco
+ * só aparece depois que ela chega. Lê como uma consulta sendo feita e
+ * respondida, em vez de um cartão que pisca do nada — e é a mesma gramática
+ * dos voos de votos, que já percorrem o mapa.
+ *
+ * Verde porque no painel verde é sinal da interface, nunca cor de candidato:
+ * a ligação é o painel falando de si, não resultado.
+ *
+ * Um pulso curto percorre a linha depois de pronta, devagar. Com movimento
+ * reduzido tudo isso some e a linha simplesmente aparece — ela atravessa a
+ * tela, e é esse o tipo de movimento que a preferência pede para evitar.
  */
 function DetalheDoEstado({
   uf,
@@ -327,6 +342,9 @@ function DetalheDoEstado({
   fotos: Record<string, { foto?: string }>;
   aoFechar: () => void;
 }) {
+  // Antes de qualquer `return`: hook nao pode ficar atras de condicao.
+  const semMovimento = useMovimentoReduzido();
+
   const margem = 10;
   const faixaX = larguraMalha + margem;
   const faixaLargura = largura - faixaX - margem;
@@ -344,6 +362,7 @@ function DetalheDoEstado({
   // Diagonal a 45° quando cabe; mais ingreme quando o estado esta perto da
   // faixa. O `max` com 18 evita que um estado quase colado vire uma vertical.
   let caminho: string | null = null;
+  let comprimento = 0;
   if (centro) {
     const [cx, cy] = centro;
     const subida = cy - entradaY;
@@ -360,7 +379,12 @@ function DetalheDoEstado({
       Math.min(Math.abs(subida), espaco - horizontalMin),
     );
     const joelhoX = cx + avanco;
-    caminho = `M ${cx} ${cy} L ${joelhoX} ${entradaY} H ${faixaX - 6}`;
+    const fimX = faixaX - 6;
+    caminho = `M ${cx} ${cy} L ${joelhoX} ${entradaY} H ${fimX}`;
+    // Calculado, nao medido com `getTotalLength`: sao dois segmentos retos, e
+    // a conta dispensa esperar o no existir no DOM para animar o traco.
+    comprimento =
+      Math.hypot(joelhoX - cx, entradaY - cy) + Math.max(0, fimX - joelhoX);
   }
 
   return (
@@ -382,26 +406,70 @@ function DetalheDoEstado({
 
           {/* Halo largo e translucido, depois o traco fino por cima: o brilho
               vem da sobreposicao, nao de sombra, que SVG nao tem. */}
-          <path
+          <motion.path
+            key={`halo-${uf.uf}`}
             d={caminho}
             fill="none"
-            stroke="var(--amarelo)"
+            stroke="var(--verde-claro)"
             strokeWidth="4"
             strokeLinecap="round"
             strokeLinejoin="round"
-            opacity="0.14"
+            opacity="0.16"
             filter="url(#brilho-ligacao)"
+            strokeDasharray={comprimento}
+            initial={{ strokeDashoffset: semMovimento ? 0 : comprimento }}
+            animate={{ strokeDashoffset: 0 }}
+            transition={{ duration: semMovimento ? 0 : 0.5, ease: "easeOut" }}
           />
-          <path
+          <motion.path
+            key={`traco-${uf.uf}`}
             d={caminho}
             fill="none"
-            stroke="var(--amarelo)"
+            stroke="var(--verde-claro)"
             strokeWidth="1.1"
             strokeLinecap="round"
             strokeLinejoin="round"
-            opacity="0.72"
+            opacity="0.75"
+            strokeDasharray={comprimento}
+            initial={{ strokeDashoffset: semMovimento ? 0 : comprimento }}
+            animate={{ strokeDashoffset: 0 }}
+            transition={{ duration: semMovimento ? 0 : 0.5, ease: "easeOut" }}
           />
-          <circle cx={centro[0]} cy={centro[1]} r="3" fill="var(--amarelo)" opacity="0.9" />
+
+          {/* Pulso percorrendo a linha ja pronta. */}
+          {!semMovimento && (
+            <motion.path
+              key={`pulso-${uf.uf}`}
+              d={caminho}
+              fill="none"
+              stroke="var(--verde-claro)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              opacity="0.9"
+              filter="url(#brilho-ligacao)"
+              strokeDasharray={`16 ${comprimento}`}
+              initial={{ strokeDashoffset: comprimento }}
+              animate={{ strokeDashoffset: -16 }}
+              transition={{
+                duration: 1.9,
+                ease: "linear",
+                repeat: Infinity,
+                repeatDelay: 1.1,
+                delay: 0.5,
+              }}
+            />
+          )}
+
+          <motion.circle
+            key={`origem-${uf.uf}`}
+            cx={centro[0]}
+            cy={centro[1]}
+            r="3"
+            fill="var(--verde-claro)"
+            initial={{ opacity: semMovimento ? 0.9 : 0 }}
+            animate={{ opacity: 0.9 }}
+            transition={{ duration: 0.2 }}
+          />
         </svg>
       )}
 
@@ -409,7 +477,12 @@ function DetalheDoEstado({
         key={uf.uf}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.45, ease: "easeOut" }}
+        transition={{
+          duration: 0.45,
+          ease: "easeOut",
+          // Espera o feixe chegar: primeiro a consulta, depois a resposta.
+          delay: semMovimento ? 0 : 0.42,
+        }}
         className="absolute"
         style={{ left: faixaX, top: topoY, width: faixaLargura }}
       >
