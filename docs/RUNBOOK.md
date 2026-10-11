@@ -48,6 +48,12 @@ primeiro se o `pull` rodou:
 cd /home/pp/pe2026 && git log --oneline -1
 ```
 
+Caminho absoluto, e não `~/pe2026`: o til depende de quem está logado, e como
+`root` ele aponta para `/root`, onde o repositório não existe.
+
+Construir como `root` também deixa arquivos em `.next` que o serviço depois não
+consegue reescrever — se estiver como root, `su - pp` antes de rodar a linha.
+
 O restart no fim não é opcional: ver §6.5.
 
 ## 1. Até D-7 (até 18/10)
