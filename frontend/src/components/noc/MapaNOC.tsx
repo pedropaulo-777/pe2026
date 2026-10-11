@@ -274,8 +274,6 @@ export function MapaNOC({
 
       <CamadaDeVoos voos={voos} largura={dim.w} altura={dim.h} />
 
-      {/* Os lugares ficam na tela mesmo sem estado escolhido: o layout nao
-          pode saltar quando o primeiro clique acontecer. */}
       <DetalheDoEstado
         uf={selecionado ?? null}
         centro={selecionado ? centros.get(selecionado.uf.toUpperCase()) : undefined}
@@ -283,37 +281,34 @@ export function MapaNOC({
         largura={dim.w}
         altura={dim.h}
         fotos={fotos}
+        aoFechar={() => selecionada && onSelecionar(selecionada)}
       />
     </div>
   );
 }
 
 /**
- * Detalhe do estado, em lugares FIXOS na faixa à direita do mapa.
+ * Detalhe do estado, num bloco único na faixa à direita do mapa.
  *
- * Três lugares, sempre nos mesmos pontos: o estado em cima, e abaixo os dois
- * candidatos com o percentual ao lado. O mais votado naquele estado fica
- * primeiro.
+ * Lugar fixo: o bloco nasce sempre no mesmo ponto e só o conteúdo muda, com um
+ * fade. O cartão que acompanhava a altura do estado obrigava a procurar a
+ * informação de novo a cada clique — com o lugar fixo, o olho aprende onde
+ * olhar uma vez e comparar dois estados vira clicar duas vezes e ler o mesmo
+ * ponto da tela.
  *
- * ## Por que fixo, e não seguindo o estado
+ * Sem contorno e sem dividir em cartões: a moldura em volta de cada pedaço
+ * fazia três objetos onde há um só assunto — o estado e como ele votou.
  *
- * Antes o cartão se posicionava na altura do estado clicado — e andava a cada
- * clique. Num painel de parede isso obriga a procurar a informação de novo a
- * cada estado, que é exatamente o trabalho que o painel devia poupar. Com os
- * lugares fixos, o olho aprende onde olhar uma vez: o percentual do primeiro
- * colocado está sempre no mesmo ponto da tela, e comparar dois estados vira
- * clicar duas vezes e ler o mesmo lugar.
+ * ## A linha
  *
- * Só o conteúdo muda, com um fade curto. Troca brusca num painel que também
- * se atualiza sozinho faz o olho confundir "cliquei" com "chegou dado novo";
- * o fade marca que a mudança foi pedida.
+ * Dois segmentos contínuos: sobe inclinado a partir do estado e dobra numa
+ * horizontal até o bloco. Reta direta cruzaria a malha em diagonal longa
+ * passando por cima de outros estados e sugeriria relação com eles; o joelho
+ * deixa o caminho visivelmente artificial, que é o ponto.
  *
- * ## A linha é em cotovelo
- *
- * Ela liga o estado clicado ao bloco de cima e é a única parte que se move.
- * Reta, cruzaria a malha em diagonal passando por cima de outros estados e
- * sugeriria relação com eles. O cotovelo sai na horizontal, muda de altura num
- * degrau e entra na horizontal — fica visivelmente artificial, que é o ponto.
+ * A inclinação é de 45° sempre que couber, e fica mais íngreme quando o estado
+ * está perto da faixa — por isso cada estado tem seu próprio ângulo, sem que
+ * nenhum deles precise ser escolhido à mão.
  */
 function DetalheDoEstado({
   uf,
@@ -322,6 +317,7 @@ function DetalheDoEstado({
   largura,
   altura,
   fotos,
+  aoFechar,
 }: {
   uf: ResumoUf | null;
   centro: [number, number] | undefined;
@@ -329,141 +325,144 @@ function DetalheDoEstado({
   largura: number;
   altura: number;
   fotos: Record<string, { foto?: string }>;
+  aoFechar: () => void;
 }) {
   const margem = 10;
   const faixaX = larguraMalha + margem;
   const faixaLargura = largura - faixaX - margem;
-  if (faixaLargura < 140) return null;
+  if (faixaLargura < 140 || !uf) return null;
 
-  // Altura dos tres lugares, fixa. A linha mira o centro do primeiro.
-  const alturaTopo = 64;
+  // O bloco mora no alto da faixa; a linha entra na altura do nome do estado.
   const topoY = margem;
-  const entradaY = topoY + alturaTopo / 2;
+  const entradaY = topoY + 26;
 
-  const ordenados = uf
-    ? Object.entries(uf.por_candidato)
-        .filter(([, v]) => v > 0)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 2)
-    : [];
+  const ordenados = Object.entries(uf.por_candidato)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2);
+
+  // Diagonal a 45° quando cabe; mais ingreme quando o estado esta perto da
+  // faixa. O `max` com 18 evita que um estado quase colado vire uma vertical.
+  let caminho: string | null = null;
+  if (centro) {
+    const [cx, cy] = centro;
+    const subida = cy - entradaY;
+    const espaco = Math.max(18, faixaX - 6 - cx);
+    // Trecho horizontal garantido antes do bloco.
+    //
+    // Sem ele, um estado proximo da faixa -- PB, PE, AL -- gastava todo o
+    // avanco na diagonal e a horizontal saia com comprimento zero: o joelho
+    // sumia e sobrava uma reta unica, que e justamente a forma que esta
+    // ligacao evita.
+    const horizontalMin = 38;
+    const avanco = Math.max(
+      12,
+      Math.min(Math.abs(subida), espaco - horizontalMin),
+    );
+    const joelhoX = cx + avanco;
+    caminho = `M ${cx} ${cy} L ${joelhoX} ${entradaY} H ${faixaX - 6}`;
+  }
 
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
-      {uf && centro && (
+      {caminho && centro && (
         <svg
-          className="absolute inset-0 h-full w-full"
+          className="absolute inset-0 h-full w-full overflow-visible"
           viewBox={`0 0 ${largura} ${altura}`}
         >
+          <defs>
+            <filter id="brilho-ligacao" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.2" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Halo largo e translucido, depois o traco fino por cima: o brilho
+              vem da sobreposicao, nao de sombra, que SVG nao tem. */}
           <path
-            d={`M ${centro[0]} ${centro[1]} H ${
-              centro[0] + (faixaX - centro[0]) * 0.45
-            } V ${entradaY} H ${faixaX - 4}`}
+            d={caminho}
             fill="none"
             stroke="var(--amarelo)"
-            strokeWidth="1.2"
-            strokeDasharray="4 3"
-            opacity="0.8"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity="0.14"
+            filter="url(#brilho-ligacao)"
           />
-          <circle cx={centro[0]} cy={centro[1]} r="3.5" fill="var(--amarelo)" />
+          <path
+            d={caminho}
+            fill="none"
+            stroke="var(--amarelo)"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity="0.72"
+          />
+          <circle cx={centro[0]} cy={centro[1]} r="3" fill="var(--amarelo)" opacity="0.9" />
         </svg>
       )}
 
-      <div
-        className="absolute flex flex-col justify-between"
-        style={{
-          left: faixaX,
-          top: topoY,
-          width: faixaLargura,
-          height: altura - topoY - margem,
-        }}
+      <motion.div
+        key={uf.uf}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.45, ease: "easeOut" }}
+        className="absolute"
+        style={{ left: faixaX, top: topoY, width: faixaLargura }}
       >
-        {/* Lugar 1: o estado. */}
-        <Lugar altura={alturaTopo} destaque>
-          {uf ? (
-            <motion.div
-              key={`uf-${uf.uf}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.18 }}
-              className="flex h-full flex-col justify-center px-3"
-            >
-              <p className="font-mono text-[26px] font-bold leading-none text-[var(--amarelo)]">
-                {uf.uf.toUpperCase()}
-              </p>
-              <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
-                {percentual(uf.percentual_totalizado)} apurado
-              </p>
-            </motion.div>
-          ) : (
-            <p className="flex h-full items-center justify-center px-3 text-center text-[9px] leading-tight text-[var(--texto-fraco)]">
-              clique num estado
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="font-mono text-[27px] font-bold leading-none text-[var(--amarelo)]">
+              {uf.uf.toUpperCase()}
             </p>
-          )}
-        </Lugar>
+            <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
+              {percentual(uf.percentual_totalizado)} apurado
+            </p>
+          </div>
 
-        {/* Lugares 2 e 3: os candidatos, mais votado primeiro. */}
-        {[0, 1].map((posicao) => {
-          const par = ordenados[posicao];
-          return (
-            <Lugar key={posicao} altura={118}>
-              {par && uf ? (
-                <motion.div
-                  key={`${uf.uf}-${par[0]}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.18 }}
-                  className="flex h-full items-center gap-2 px-2"
-                >
-                  <Retrato numero={par[0]} foto={fotos[par[0]]?.foto} />
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className="truncate text-[11px] font-bold leading-tight"
-                      style={{ color: corCandidato(par[0]).forte }}
-                    >
-                      {nomeExibicao(par[0], par[0])}
-                    </p>
-                    <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
-                      {inteiro(par[1])} votos
-                    </p>
-                    <p
-                      className="mt-1 font-mono text-[20px] font-bold leading-none"
-                      style={{ color: corCandidato(par[0]).forte }}
-                    >
-                      {/* Encadeamento opcional: campo novo do schema. Sem ele
-                          o detalhe mostra "—" em vez de derrubar o painel. */}
-                      {percentual(uf.percentual_por_candidato?.[par[0]])}
-                    </p>
-                  </div>
-                </motion.div>
-              ) : null}
-            </Lugar>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+          <button
+            type="button"
+            onClick={aoFechar}
+            title="fechar"
+            className="pointer-events-auto -mt-1 shrink-0 px-1 font-mono text-[15px] leading-none text-[var(--texto-fraco)] transition-colors hover:text-[var(--amarelo)]"
+          >
+            ×
+          </button>
+        </div>
 
-/** Moldura de um dos lugares fixos. Fica na tela mesmo vazia. */
-function Lugar({
-  altura,
-  destaque = false,
-  children,
-}: {
-  altura: number;
-  destaque?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="w-full overflow-hidden rounded-sm border"
-      style={{
-        height: altura,
-        background: "var(--cartao-interno)",
-        borderColor: destaque ? "var(--amarelo)" : "var(--borda)",
-      }}
-    >
-      {children}
+        <div className="mt-3 flex flex-col gap-3">
+          {ordenados.map(([numero, votos]) => {
+            const c = corCandidato(numero);
+            return (
+              <div key={numero} className="flex items-center gap-2">
+                <Retrato numero={numero} foto={fotos[numero]?.foto} />
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="truncate text-[11px] font-bold leading-tight"
+                    style={{ color: c.forte }}
+                  >
+                    {nomeExibicao(numero, numero)}
+                  </p>
+                  <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
+                    {inteiro(votos)} votos
+                  </p>
+                  <p
+                    className="mt-0.5 font-mono text-[21px] font-bold leading-none"
+                    style={{ color: c.forte }}
+                  >
+                    {/* Encadeamento opcional: campo novo do schema. Sem ele o
+                        detalhe mostra "—" em vez de derrubar o painel. */}
+                    {percentual(uf.percentual_por_candidato?.[numero])}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -472,7 +471,7 @@ function Retrato({ numero, foto }: { numero: string; foto?: string }) {
   const c = corCandidato(numero);
   return (
     <div
-      className="h-[62px] w-[48px] shrink-0 overflow-hidden rounded-[2px]"
+      className="h-[58px] w-[46px] shrink-0 overflow-hidden rounded-[2px]"
       style={{ border: `1px solid ${c.forte}` }}
     >
       {foto ? (
