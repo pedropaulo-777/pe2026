@@ -306,6 +306,9 @@ def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.Resum
                     lider.votos - segundo.votos if lider and segundo else None
                 ),
                 por_candidato={c.numero: c.votos for c in lista},
+                percentual_por_candidato={
+                    c.numero: Decimal(c.percentual) for c in lista
+                },
             )
         )
     return resumos

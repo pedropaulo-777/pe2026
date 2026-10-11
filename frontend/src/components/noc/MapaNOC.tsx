@@ -12,6 +12,16 @@ import { CamadaDeVoos, useVoosDeVotos } from "./VooDeVotos";
 type Pulso = { id: number; x: number; y: number; cor: string };
 
 /**
+ * Largura reservada a direita da malha, dentro do proprio campo do mapa.
+ *
+ * O detalhe do estado clicado mora ali -- nao num card separado nem num popup
+ * sobre a malha. Popup cobre justamente a regiao que se acabou de clicar, e
+ * card separado tira o detalhe do contexto geografico; a faixa resolve os
+ * dois, ao custo de a malha nao ocupar o campo inteiro.
+ */
+const LARGURA_DETALHE = 212;
+
+/**
  * Razão largura/altura que a malha ocupa de fato quando desenhada.
  *
  * O Brasil é um pouco mais alto que largo em Mercator, então um painel largo
@@ -70,8 +80,15 @@ export function MapaNOC({
   const caixaRef = useRef<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ w: 640, h: 440 });
   const [sobre, setSobre] = useState<string | null>(null);
-  const [cursor, setCursor] = useState({ x: 0, y: 0 });
   const [pulsos, setPulsos] = useState<Pulso[]>([]);
+  const [fotos, setFotos] = useState<Record<string, { foto?: string }>>({});
+
+  useEffect(() => {
+    fetch("/fotos/indice.json")
+      .then((r) => r.json())
+      .then(setFotos)
+      .catch(() => undefined);
+  }, []);
   const anterior = useRef<Map<string, number>>(new Map());
   const seq = useRef(0);
 
@@ -91,11 +108,25 @@ export function MapaNOC({
   const aspecto = useMemo(() => aspectoDaMalha(geo), [geo]);
 
   useEffect(() => {
-    onLarguraNatural?.(Math.round(dim.h * aspecto));
+    onLarguraNatural?.(Math.round(dim.h * aspecto) + LARGURA_DETALHE);
   }, [dim.h, aspecto, onLarguraNatural]);
 
+  //: Area util da malha: o campo menos a faixa do detalhe.
+  const larguraMalha = Math.max(240, dim.w - LARGURA_DETALHE);
+
   const caminhos = useMemo(() => {
-    const projecao = d3.geoMercator().fitSize([dim.w, dim.h], geo as never);
+    // `fitExtent` ancorado a esquerda, e nao `fitSize`, que centralizaria a
+    // malha e espalharia a sobra pelos dois lados. Aqui a sobra tem endereco:
+    // fica inteira a direita, que e onde o detalhe aparece.
+    const projecao = d3
+      .geoMercator()
+      .fitExtent(
+        [
+          [0, 0],
+          [larguraMalha, dim.h],
+        ],
+        geo as never,
+      );
     const gerador = d3.geoPath(projecao);
     return geo.features.map((f) => ({
       sigla: f.properties.sigla,
@@ -103,7 +134,7 @@ export function MapaNOC({
       d: gerador(f.geometry) ?? "",
       centro: gerador.centroid(f.geometry) as [number, number],
     }));
-  }, [geo, dim]);
+  }, [geo, dim, larguraMalha]);
 
   const centros = useMemo(
     () => new Map(caminhos.map((c) => [c.sigla, c.centro])),
@@ -141,7 +172,9 @@ export function MapaNOC({
   const voos = useVoosDeVotos(ufs, centros, dim.w, dim.h);
 
   const destacada = sobre ?? selecionada;
-  const resumo = destacada ? ufs.get(destacada) : null;
+  // O detalhe segue o CLIQUE, nao o ponteiro: passar o mouse sobre a malha
+  // trocaria o painel a cada pixel e ele nunca ficaria parado para ser lido.
+  const selecionado = selecionada ? ufs.get(selecionada) : null;
 
   const cor = (sigla: string) => {
     const u = ufs.get(sigla);
@@ -172,10 +205,6 @@ export function MapaNOC({
     <div
       ref={caixaRef}
       className="relative h-full w-full"
-      onMouseMove={(e) => {
-        const r = caixaRef.current?.getBoundingClientRect();
-        if (r) setCursor({ x: e.clientX - r.left, y: e.clientY - r.top });
-      }}
       onMouseLeave={() => setSobre(null)}
     >
       <svg
@@ -244,36 +273,177 @@ export function MapaNOC({
 
       <CamadaDeVoos voos={voos} largura={dim.w} altura={dim.h} />
 
-      {resumo && (
-        <div
-          className="entra pointer-events-none absolute z-10 w-[210px] border border-[var(--azul)] bg-[var(--cartao)]/96 p-2 text-[11px] shadow-[0_0_18px_rgba(34,184,230,.35)]"
-          style={{
-            left: Math.min(cursor.x + 14, dim.w - 220),
-            top: Math.min(cursor.y + 14, dim.h - 120),
-          }}
-        >
-          <div className="flex items-baseline justify-between">
-            <strong className="font-mono text-sm text-[var(--amarelo)]">
-              {resumo.uf.toUpperCase()}
-            </strong>
-            <span className="text-[10px] text-[var(--texto-fraco)]">
-              {percentual(resumo.percentual_totalizado)} apurado
-            </span>
-          </div>
-          <p
-            className="mt-1 truncate font-semibold"
-            style={{ color: corCandidato(resumo.lider_numero).forte }}
-          >
-            {nomeExibicao(resumo.lider_numero ?? "", resumo.lider_nome ?? "")}
-          </p>
-          <p className="font-mono text-[var(--texto)]">
-            {inteiro(resumo.lider_votos)} · {percentual(resumo.lider_percentual)}
-          </p>
-          <p className="mt-1 border-t border-[var(--borda)] pt-1 font-mono text-[10px] text-[var(--texto-fraco)]">
-            +{inteiro(resumo.diferenca_para_segundo)} sobre o 2º
-          </p>
-        </div>
+      {selecionado && (
+        <DetalheDoEstado
+          uf={selecionado}
+          centro={centros.get(selecionado.uf.toUpperCase())}
+          larguraMalha={larguraMalha}
+          largura={dim.w}
+          altura={dim.h}
+          fotos={fotos}
+        />
       )}
+    </div>
+  );
+}
+
+/**
+ * Detalhe do estado clicado, na faixa à direita do próprio mapa.
+ *
+ * Substitui o popup que seguia o ponteiro. Popup cobre justamente a região que
+ * se acabou de clicar, e some ao tirar o mouse — não dá para comparar dois
+ * estados nem ler com calma. Aqui o detalhe fica parado, dentro do mesmo campo
+ * do mapa, ligado ao estado por uma linha.
+ *
+ * ## A linha é em cotovelo, não reta
+ *
+ * Uma reta do estado até a faixa cruza a malha em diagonal e passa por cima de
+ * outros estados, sugerindo relação com eles. O cotovelo sai na horizontal,
+ * sobe ou desce num único degrau e entra na faixa na horizontal — o caminho
+ * fica visivelmente artificial, que é o ponto: ninguém o confunde com fronteira
+ * ou com fluxo de votos.
+ *
+ * ## Quem fica em cima
+ *
+ * O candidato com mais votos NAQUELE estado, sempre. É a leitura que o estado
+ * sustenta, e difere da ordem fixa do placar nacional de propósito: ali a
+ * posição é identidade e não pode variar; aqui a ordem é o próprio dado.
+ */
+function DetalheDoEstado({
+  uf,
+  centro,
+  larguraMalha,
+  largura,
+  altura,
+  fotos,
+}: {
+  uf: ResumoUf;
+  centro: [number, number] | undefined;
+  larguraMalha: number;
+  largura: number;
+  altura: number;
+  fotos: Record<string, { foto?: string }>;
+}) {
+  if (!centro) return null;
+
+  const [cx, cy] = centro;
+  const margem = 10;
+  const faixaX = larguraMalha + margem;
+  const faixaLargura = largura - faixaX - margem;
+  if (faixaLargura < 120) return null;
+
+  // Ordena pelo que o estado mostra: mais votado em cima.
+  const porCandidato = Object.entries(uf.por_candidato)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2);
+
+  const alturaCartao = porCandidato.length ? 56 + porCandidato.length * 52 : 96;
+  const topo = Math.min(
+    Math.max(margem, cy - alturaCartao / 2),
+    Math.max(margem, altura - alturaCartao - margem),
+  );
+  const entrada = topo + 34;
+
+  // Cotovelo: sai na horizontal, muda de altura uma vez, entra na horizontal.
+  const cotovelo = cx + (faixaX - cx) * 0.45;
+  const caminho = `M ${cx} ${cy} H ${cotovelo} V ${entrada} H ${faixaX - 4}`;
+
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${largura} ${altura}`}>
+        <path
+          d={caminho}
+          fill="none"
+          stroke="var(--azul)"
+          strokeWidth="1.2"
+          strokeDasharray="3 3"
+          opacity="0.75"
+        />
+        <circle cx={cx} cy={cy} r="3.5" fill="var(--amarelo)" />
+      </svg>
+
+      <div
+        className="entra absolute rounded-sm border"
+        style={{
+          left: faixaX,
+          top: topo,
+          width: faixaLargura,
+          background: "var(--cartao)",
+          borderColor: "var(--borda-viva)",
+          boxShadow: "0 0 24px -6px rgba(0,0,0,.95)",
+        }}
+      >
+        <div
+          className="flex items-baseline justify-between border-b px-2 py-1"
+          style={{ borderColor: "var(--borda)" }}
+        >
+          <strong className="font-mono text-[15px] font-bold text-[var(--amarelo)]">
+            {uf.uf.toUpperCase()}
+          </strong>
+          <span className="font-mono text-[9px] text-[var(--texto-fraco)]">
+            {percentual(uf.percentual_totalizado)} apurado
+          </span>
+        </div>
+
+        {porCandidato.length === 0 ? (
+          <p className="px-2 py-3 text-center text-[10px] text-[var(--texto-fraco)]">
+            sem voto apurado
+          </p>
+        ) : (
+          porCandidato.map(([numero, votos]) => {
+            const c = corCandidato(numero);
+            const foto = fotos[numero]?.foto;
+            return (
+              <div key={numero} className="flex items-center gap-2 px-2 py-1.5">
+                <div
+                  className="h-[38px] w-[30px] shrink-0 overflow-hidden rounded-[2px]"
+                  style={{ border: `1px solid ${c.forte}` }}
+                >
+                  {foto ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={foto}
+                      alt={nomeExibicao(numero, numero)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="flex h-full w-full items-center justify-center font-mono text-[11px]"
+                      style={{ background: c.fraca, color: c.forte }}
+                    >
+                      {numero}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="truncate text-[10px] font-bold leading-tight"
+                    style={{ color: c.forte }}
+                  >
+                    {nomeExibicao(numero, numero)}
+                  </p>
+                  <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
+                    {inteiro(votos)} votos
+                  </p>
+                </div>
+
+                <span
+                  className="shrink-0 font-mono text-[17px] font-bold leading-none"
+                  style={{ color: c.forte }}
+                >
+                  {/* Encadeamento opcional de proposito: campo novo do
+                      schema. Enquanto a API nao sobe com ele, o detalhe mostra
+                      "—" em vez de derrubar o painel inteiro -- divergencia de
+                      versao entre API e tela nao pode apagar a apuracao. */}
+                  {percentual(uf.percentual_por_candidato?.[numero])}
+                </span>
+              </div>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }

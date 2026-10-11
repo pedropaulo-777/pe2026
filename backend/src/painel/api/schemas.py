@@ -118,6 +118,13 @@ class ResumoUf(_Base):
     #: nao apenas quem lidera o acumulado. Sem isso, qualquer animacao de
     #: direcao estaria afirmando algo que o dado nao sustenta.
     por_candidato: dict[str, int]
+    #: Percentual OFICIAL de cada candidato nesta UF, como o TSE publicou.
+    #:
+    #: Calcular `votos / validos` na tela daria um numero proximo mas nosso,
+    #: e o painel exibe percentual do TSE como string, sem reformatar. Com o
+    #: detalhe por estado mostrando os dois candidatos, os dois percentuais
+    #: precisam vir da origem -- antes so o do lider vinha.
+    percentual_por_candidato: dict[str, Decimal]
 
 
 class StatusColeta(_Base):

@@ -96,6 +96,14 @@ export type ResumoUf = {
    * bloco, ter entregado mais votos ao outro.
    */
   por_candidato: Record<string, number>;
+  /**
+   * Percentual oficial de cada candidato nesta UF, como o TSE publicou.
+   *
+   * Vem da origem em vez de ser calculado na tela: votos/validos daria um
+   * numero proximo, mas nosso, e o painel exibe percentual do TSE sem
+   * reformatar.
+   */
+  percentual_por_candidato: Record<string, string>;
 };
 
 export type StatusColeta = {

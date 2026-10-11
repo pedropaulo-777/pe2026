@@ -57,37 +57,39 @@ export function Velocidade({ dados }: { dados: ResultadoAbrangencia }) {
   const restantes = dados.secoes.nao_totalizadas;
 
   return (
-    <div className="flex h-full flex-col justify-between gap-3 p-3">
-      <Medida
-        rotulo="SEÇÕES POR MINUTO"
-        valor={taxa ? inteiro(Math.round(taxa.secoes)) : "—"}
-        detalhe={
-          taxa === null
-            ? "aguardando duas leituras"
-            : `${inteiro(restantes)} seções restantes`
-        }
-        destaque
-      />
+    // Horizontal, nao empilhado: as tres medidas ocupam a largura e o painel
+    // cabe em metade da altura que usava. Numa coluna estreita o empilhamento
+    // fazia sentido; com o card encostado a direita e mais baixo, lado a lado
+    // e o que cabe.
+    <div className="flex h-full flex-col justify-center gap-1.5 px-3 py-2">
+      <div className="flex items-start gap-3">
+        <Medida
+          rotulo="SEÇÕES/MIN"
+          valor={taxa ? inteiro(Math.round(taxa.secoes)) : "—"}
+          detalhe={
+            taxa === null ? "aguardando" : `${inteiro(restantes)} restantes`
+          }
+          destaque
+        />
+        <Medida
+          rotulo="VOTOS/MIN"
+          valor={taxa ? inteiro(Math.round(taxa.votos)) : "—"}
+          detalhe="últimas leituras"
+        />
+        <Medida
+          rotulo="VOTOS RESTANTES"
+          valor={
+            dados.derivado.votos_restantes_estimados !== null
+              ? inteiro(dados.derivado.votos_restantes_estimados)
+              : "—"
+          }
+          detalhe="média por seção"
+        />
+      </div>
 
-      <Medida
-        rotulo="VOTOS POR MINUTO"
-        valor={taxa ? inteiro(Math.round(taxa.votos)) : "—"}
-        detalhe="média das últimas leituras"
-      />
-
-      <Medida
-        rotulo="VOTOS RESTANTES"
-        valor={
-          dados.derivado.votos_restantes_estimados !== null
-            ? inteiro(dados.derivado.votos_restantes_estimados)
-            : "—"
-        }
-        detalhe="extrapolação pela média por seção"
-      />
-
-      <p className="border-t border-[var(--borda)] pt-2 text-[9px] leading-tight text-[var(--texto-fraco)]">
-        Taxas medidas pelo horário de totalização do TSE, em janela curta. Não
-        são projeção de resultado nem estimativa de horário de encerramento.
+      <p className="text-[8px] leading-tight text-[var(--texto-fraco)]">
+        Medido pelo horário de totalização do TSE, em janela curta. Não é
+        projeção nem estimativa de encerramento.
       </p>
     </div>
   );
@@ -105,20 +107,22 @@ function Medida({
   destaque?: boolean;
 }) {
   return (
-    <div>
-      <p className="text-[9px] tracking-[0.14em] text-[var(--texto-fraco)]">
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-[8px] tracking-[0.12em] text-[var(--texto-fraco)]">
         {rotulo}
       </p>
       <p
-        className={`font-mono font-bold leading-none ${
+        className={`truncate font-mono font-bold leading-none ${
           destaque
-            ? "text-[30px] text-[var(--verde-claro)]"
-            : "text-[22px] text-[var(--texto)]"
+            ? "text-[21px] text-[var(--verde-claro)]"
+            : "text-[17px] text-[var(--texto)]"
         }`}
       >
         {valor}
       </p>
-      <p className="mt-0.5 text-[9px] text-[var(--texto-fraco)]">{detalhe}</p>
+      <p className="mt-0.5 truncate text-[8px] text-[var(--texto-fraco)]">
+        {detalhe}
+      </p>
     </div>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AMBIENTES, type Ambiente } from "@/lib/api";
 import type { Geo } from "@/components/mapa-tipos";
 import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
-import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { corCandidato } from "@/lib/tema";
 import { resultadoEmEspera } from "@/lib/emEspera";
 import { useNacional } from "@/hooks/useNacional";
 import { Velocidade } from "@/components/noc/Velocidade";
@@ -37,10 +37,6 @@ export default function Painel() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
   const [geo, setGeo] = useState<Geo | null>(null);
   const [selecionada, setSelecionada] = useState<string | null>(null);
-  // Largura que o mapa ocupa de fato. Enquanto for 0 o painel do mapa divide
-  // o espaço como antes; depois da primeira medida ele passa a ter a largura
-  // exata da malha, e a sobra lateral vai para a coluna da esquerda.
-  const [larguraMapa, setLarguraMapa] = useState(0);
 
   const { resultado, ufs, status, conectado, semDados, erro } =
     useNacional(ambiente);
@@ -54,8 +50,6 @@ export default function Painel() {
 
   const alternarUf = (s: string) =>
     setSelecionada((atual) => (atual === s ? null : s));
-
-  const detalhe = selecionada ? ufs.get(selecionada) : null;
 
   return (
     <main className="grade-noc relative flex h-screen w-screen flex-col gap-2 overflow-hidden p-2">
@@ -246,10 +240,7 @@ export default function Painel() {
             O selo de origem sai do mapa, mas nao do painel: totalizacao,
             apuracao e estados seguem marcados, e o ambiente sintetico tem
             faixa propria no topo. Nenhuma projecao e exibida no mapa. */}
-        <div
-          className={`relative flex min-h-0 ${larguraMapa ? "shrink-0" : "flex-1"}`}
-          style={larguraMapa ? { width: larguraMapa } : undefined}
-        >
+        <div className="relative flex min-h-0 flex-[1.25]">
           <div className="relative min-w-0 flex-1">
             {!geo ? (
               <Esperando texto="carregando malha do ibge" />
@@ -259,35 +250,20 @@ export default function Painel() {
                 ufs={ufs}
                 selecionada={selecionada}
                 onSelecionar={alternarUf}
-                onLarguraNatural={setLarguraMapa}
               />
             )}
 
-            {detalhe && (
-              <div className="entra absolute bottom-2 left-2 border border-[var(--azul)] bg-[var(--cartao)]/95 px-2 py-1.5 text-[11px]">
-                <strong className="font-mono text-[var(--amarelo)]">
-                  {detalhe.uf.toUpperCase()}
-                </strong>{" "}
-                <span className="text-[var(--texto-fraco)]">
-                  {percentual(detalhe.percentual_totalizado)} apurado
-                </span>
-                <p style={{ color: corCandidato(detalhe.lider_numero).forte }}>
-                  {nomeExibicao(detalhe.lider_numero ?? "", detalhe.lider_nome ?? "")} ·{" "}
-                  {inteiro(detalhe.lider_votos)}
-                </p>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Coluna da direita: as tres pecas de acompanhamento, empilhadas.
             Velocidade e fluxo medem como a coleta esta andando; a lista de
             estados fica entre as duas.
-            Cresce com o mesmo `flex-1` do grafico: com as duas laterais
-            iguais, a sobra se divide em partes iguais e o mapa fica no centro
-            da tela, que e o que os voos de votos exigem. */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Moldura titulo="VELOCIDADE DA APURAÇÃO" origem="calculo" altura={214}>
+            Largura fixa e estreita, encostada na borda direita. A sobra
+            vai para a area do mapa, onde fica o detalhe do estado clicado --
+            por isso essa area nasce com espaco vazio de proposito. */}
+        <div className="flex w-[300px] shrink-0 flex-col gap-2">
+          <Moldura titulo="VELOCIDADE DA APURAÇÃO" origem="calculo" altura={112}>
             {resultado ? (
               <Velocidade dados={resultado} />
             ) : (
