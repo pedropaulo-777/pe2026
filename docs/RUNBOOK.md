@@ -23,38 +23,66 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ## Deploy — publicar uma mudança na VM
 
-Caminho do repositório na VM: **`/home/pp/pe2026`** (minúsculo). Serviços:
-**`painel-frontend`**, **`painel-api`**, **`painel-collector`**.
+**A VM não é um clone do GitHub.** `/home/pp/pe2026` não tem `.git`: o código
+chega por um repositório *bare* em `/home/pp/git/pe2026.git`, e a árvore de
+trabalho é atualizada por `checkout` explícito. `git pull` lá não funciona.
 
-Frontend:
+Remotes, no Windows:
 
-```bash
-cd /home/pp/pe2026 && git pull && cd frontend && npm run build && sudo systemctl restart painel-frontend
-```
+| remote   | para quê                                      |
+|----------|-----------------------------------------------|
+| `origin` | `github.com/pedropaulo-777/pe2026` (privado)  |
+| `vm`     | `pe2026-vm:git/pe2026.git` — o bare da VM     |
 
-Backend:
+`pe2026-vm` é apelido no `~/.ssh/config` do Windows, com `IdentityFile
+~/.ssh/pe2026`. **Quando o IP da VM mudar, trocar só o `HostName` ali** — o
+remote do git aponta para o apelido, não para o endereço.
 
-```bash
-cd /home/pp/pe2026 && git pull && sudo systemctl restart painel-api
-```
-
-O `&&` é de propósito: se o `git pull` falhar, nada é construído nem
-reiniciado, e o painel continua no ar com a versão anterior. Em troca, um erro
-no começo da linha — caminho errado, por exemplo — aborta tudo em silêncio e a
-mudança parece não ter sido feita. Quando algo "não apareceu", conferir
-primeiro se o `pull` rodou:
+### Passo 1 — no Windows
 
 ```bash
-cd /home/pp/pe2026 && git log --oneline -1
+git push origin master && git push vm master
 ```
 
-Caminho absoluto, e não `~/pe2026`: o til depende de quem está logado, e como
-`root` ele aponta para `/root`, onde o repositório não existe.
+### Passo 2 — na VM, como `pp` (não como root)
 
-Construir como `root` também deixa arquivos em `.next` que o serviço depois não
-consegue reescrever — se estiver como root, `su - pp` antes de rodar a linha.
+```bash
+export GIT_DIR=/home/pp/git/pe2026.git GIT_WORK_TREE=/home/pp/pe2026
+export PATH=$HOME/.local/node/bin:$PATH
+git checkout -f master && git log --oneline -1
+cd /home/pp/pe2026/frontend && npm run build
+sudo systemctl restart painel-frontend
+```
 
-O restart no fim não é opcional: ver §6.5.
+Para o backend, o `checkout` acima já basta:
+
+```bash
+sudo systemctl restart painel-api
+```
+
+### Armadilhas, todas já encontradas
+
+- **`~` depende de quem está logado.** Como root ele é `/root`, o `cd` falha e
+  o `&&` aborta a linha inteira — a mudança parece não ter sido feita. Usar
+  caminho absoluto.
+- **Não construir como root.** Deixa arquivos em `.next` que o serviço, que
+  roda como `pp`, depois não consegue reescrever.
+- **`npm` não existe em sessão SSH não-interativa.** O PATH do node vem do
+  `.bashrc`, que não é lido; exportar o PATH como acima.
+- **`git status` no bare mostra tudo como apagado.** O índice dele é separado
+  e nasce vazio; os arquivos estão no disco. `checkout -f` popula o índice.
+  Isso **não** é sinal de que a árvore foi perdida.
+- **O restart no fim não é opcional.** Ver §6.5.
+
+### `npm run build` derruba o painel enquanto roda
+
+O `next build` **apaga o `.next` antes de terminar**. Se o build falhar, não
+existe build nenhum e o painel sai do ar — foi o que aconteceu em 11/10, com
+`next build` type-checando `vitest.config.mts` sem as dependências de teste
+instaladas na VM.
+
+**Durante a apuração, não construir o frontend.** Se for inevitável, construir
+antes em outra máquina com o mesmo commit e confirmar que passa.
 
 ## 1. Até D-7 (até 18/10)
 
