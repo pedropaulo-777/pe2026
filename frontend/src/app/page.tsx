@@ -460,7 +460,9 @@ function ListaUfs({
   return (
     <ul className="divide-y divide-[#0c1a12] text-[10px]">
       {lista.map((u) => {
-        const c = corCandidato(u.lider_numero);
+        // Sem voto apurado, a marca da UF fica neutra: cor ali significa
+        // quem lidera, e no inicio da apuracao ninguem lidera.
+        const c = corCandidato(u.votos_validos > 0 ? u.lider_numero : null);
         const ativo = selecionada === u.uf.toUpperCase();
         return (
           <li key={u.uf}>

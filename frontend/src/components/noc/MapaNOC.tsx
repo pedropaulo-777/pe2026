@@ -151,7 +151,15 @@ export function MapaNOC({
     // TSE nao publica, ou enquanto a UF esta em 0%, nao ha voto a atribuir --
     // e o verde anterior se confundia com os indicadores de saude e com a
     // barra de totalizacao, que sao verdes de proposito.
-    if (!u?.lider_numero) return { fill: "#23282e", stroke: "#3a424c" };
+    // Cinza enquanto nao ha voto apurado na UF.
+    //
+    // Dupla guarda, de proposito: a API ja devolve lider nulo com zero voto,
+    // mas o mapa e a peca mais visivel do painel e pintar um estado da cor de
+    // um candidato antes de existir voto afirma lideranca inexistente. Se a
+    // regra do servidor regredir, o mapa continua honesto.
+    if (!u?.lider_numero || u.votos_validos <= 0) {
+      return { fill: "#23282e", stroke: "#3a424c" };
+    }
     const c = corCandidato(u.lider_numero);
     const t = Math.min(margemPercentual(u), MARGEM_MAX) / MARGEM_MAX;
     return {

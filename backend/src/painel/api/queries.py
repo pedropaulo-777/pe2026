@@ -57,12 +57,27 @@ def _derivar(
     secao ja totalizada, aplicada as secoes que faltam. Nao e projecao de
     resultado e nao diz nada sobre em quem esses votos irao.
     """
+    # Zero voto nao tem lider.
+    #
+    # A lista chega ordenada por votos, e no inicio da apuracao todos estao em
+    # zero -- entao o primeiro da lista e so quem ficou em primeiro no
+    # desempate da ordenacao, nao quem esta na frente. Declarar lider ali faz o
+    # painel pintar o pais inteiro da cor de um candidato no minuto zero do
+    # pleito, afirmando uma lideranca que o dado nao sustenta.
+    if not candidatos or max(c.votos for c in candidatos) <= 0:
+        return schemas.Derivado(
+            diferenca_absoluta=0 if candidatos else None,
+            diferenca_percentual=Decimal(0) if candidatos else None,
+            votos_restantes_estimados=None,
+            lider_numero=None,
+        )
+
     if len(candidatos) < 2:
         return schemas.Derivado(
             diferenca_absoluta=None,
             diferenca_percentual=None,
             votos_restantes_estimados=None,
-            lider_numero=candidatos[0].numero if candidatos else None,
+            lider_numero=candidatos[0].numero,
         )
 
     primeiro, segundo = candidatos[0], candidatos[1]
@@ -269,8 +284,12 @@ def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.Resum
         if linha is None:
             continue
         lista = candidatos.get(s.id, [])
-        lider = lista[0] if lista else None
-        segundo = lista[1] if len(lista) > 1 else None
+        # Mesma regra do nacional: sem voto nao ha lider. E o que mantem a UF
+        # em cinza no mapa enquanto ela nao totaliza, em vez de nascer pintada
+        # da cor de quem calhou de encabecar a ordenacao.
+        houve_voto = bool(lista) and max(c.votos for c in lista) > 0
+        lider = lista[0] if houve_voto else None
+        segundo = lista[1] if houve_voto and len(lista) > 1 else None
         resumos.append(
             schemas.ResumoUf(
                 uf=linha.uf,
