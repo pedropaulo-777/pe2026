@@ -21,6 +21,35 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ---
 
+## Deploy — publicar uma mudança na VM
+
+Caminho do repositório na VM: **`~/pe2026`** (minúsculo). Serviços:
+**`painel-frontend`**, **`painel-api`**, **`painel-collector`**.
+
+Frontend:
+
+```bash
+cd ~/pe2026 && git pull && cd frontend && npm run build && sudo systemctl restart painel-frontend
+```
+
+Backend:
+
+```bash
+cd ~/pe2026 && git pull && sudo systemctl restart painel-api
+```
+
+O `&&` é de propósito: se o `git pull` falhar, nada é construído nem
+reiniciado, e o painel continua no ar com a versão anterior. Em troca, um erro
+no começo da linha — caminho errado, por exemplo — aborta tudo em silêncio e a
+mudança parece não ter sido feita. Quando algo "não apareceu", conferir
+primeiro se o `pull` rodou:
+
+```bash
+cd ~/pe2026 && git log --oneline -1
+```
+
+O restart no fim não é opcional: ver §6.5.
+
 ## 1. Até D-7 (até 18/10)
 
 - [x] **IP fixo da VM** — feito em 08/10/2026: `192.168.15.110`. Ver §1.1.
