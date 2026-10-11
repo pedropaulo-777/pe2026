@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
+import { motion } from "framer-motion";
 import type { ResumoUf } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
@@ -273,41 +274,46 @@ export function MapaNOC({
 
       <CamadaDeVoos voos={voos} largura={dim.w} altura={dim.h} />
 
-      {selecionado && (
-        <DetalheDoEstado
-          uf={selecionado}
-          centro={centros.get(selecionado.uf.toUpperCase())}
-          larguraMalha={larguraMalha}
-          largura={dim.w}
-          altura={dim.h}
-          fotos={fotos}
-        />
-      )}
+      {/* Os lugares ficam na tela mesmo sem estado escolhido: o layout nao
+          pode saltar quando o primeiro clique acontecer. */}
+      <DetalheDoEstado
+        uf={selecionado ?? null}
+        centro={selecionado ? centros.get(selecionado.uf.toUpperCase()) : undefined}
+        larguraMalha={larguraMalha}
+        largura={dim.w}
+        altura={dim.h}
+        fotos={fotos}
+      />
     </div>
   );
 }
 
 /**
- * Detalhe do estado clicado, na faixa à direita do próprio mapa.
+ * Detalhe do estado, em lugares FIXOS na faixa à direita do mapa.
  *
- * Substitui o popup que seguia o ponteiro. Popup cobre justamente a região que
- * se acabou de clicar, e some ao tirar o mouse — não dá para comparar dois
- * estados nem ler com calma. Aqui o detalhe fica parado, dentro do mesmo campo
- * do mapa, ligado ao estado por uma linha.
+ * Três lugares, sempre nos mesmos pontos: o estado em cima, e abaixo os dois
+ * candidatos com o percentual ao lado. O mais votado naquele estado fica
+ * primeiro.
  *
- * ## A linha é em cotovelo, não reta
+ * ## Por que fixo, e não seguindo o estado
  *
- * Uma reta do estado até a faixa cruza a malha em diagonal e passa por cima de
- * outros estados, sugerindo relação com eles. O cotovelo sai na horizontal,
- * sobe ou desce num único degrau e entra na faixa na horizontal — o caminho
- * fica visivelmente artificial, que é o ponto: ninguém o confunde com fronteira
- * ou com fluxo de votos.
+ * Antes o cartão se posicionava na altura do estado clicado — e andava a cada
+ * clique. Num painel de parede isso obriga a procurar a informação de novo a
+ * cada estado, que é exatamente o trabalho que o painel devia poupar. Com os
+ * lugares fixos, o olho aprende onde olhar uma vez: o percentual do primeiro
+ * colocado está sempre no mesmo ponto da tela, e comparar dois estados vira
+ * clicar duas vezes e ler o mesmo lugar.
  *
- * ## Quem fica em cima
+ * Só o conteúdo muda, com um fade curto. Troca brusca num painel que também
+ * se atualiza sozinho faz o olho confundir "cliquei" com "chegou dado novo";
+ * o fade marca que a mudança foi pedida.
  *
- * O candidato com mais votos NAQUELE estado, sempre. É a leitura que o estado
- * sustenta, e difere da ordem fixa do placar nacional de propósito: ali a
- * posição é identidade e não pode variar; aqui a ordem é o próprio dado.
+ * ## A linha é em cotovelo
+ *
+ * Ela liga o estado clicado ao bloco de cima e é a única parte que se move.
+ * Reta, cruzaria a malha em diagonal passando por cima de outros estados e
+ * sugeriria relação com eles. O cotovelo sai na horizontal, muda de altura num
+ * degrau e entra na horizontal — fica visivelmente artificial, que é o ponto.
  */
 function DetalheDoEstado({
   uf,
@@ -317,133 +323,169 @@ function DetalheDoEstado({
   altura,
   fotos,
 }: {
-  uf: ResumoUf;
+  uf: ResumoUf | null;
   centro: [number, number] | undefined;
   larguraMalha: number;
   largura: number;
   altura: number;
   fotos: Record<string, { foto?: string }>;
 }) {
-  if (!centro) return null;
-
-  const [cx, cy] = centro;
   const margem = 10;
   const faixaX = larguraMalha + margem;
   const faixaLargura = largura - faixaX - margem;
-  if (faixaLargura < 120) return null;
+  if (faixaLargura < 140) return null;
 
-  // Ordena pelo que o estado mostra: mais votado em cima.
-  const porCandidato = Object.entries(uf.por_candidato)
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2);
+  // Altura dos tres lugares, fixa. A linha mira o centro do primeiro.
+  const alturaTopo = 64;
+  const topoY = margem;
+  const entradaY = topoY + alturaTopo / 2;
 
-  const alturaCartao = porCandidato.length ? 56 + porCandidato.length * 52 : 96;
-  const topo = Math.min(
-    Math.max(margem, cy - alturaCartao / 2),
-    Math.max(margem, altura - alturaCartao - margem),
-  );
-  const entrada = topo + 34;
-
-  // Cotovelo: sai na horizontal, muda de altura uma vez, entra na horizontal.
-  const cotovelo = cx + (faixaX - cx) * 0.45;
-  const caminho = `M ${cx} ${cy} H ${cotovelo} V ${entrada} H ${faixaX - 4}`;
+  const ordenados = uf
+    ? Object.entries(uf.por_candidato)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+    : [];
 
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
-      <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${largura} ${altura}`}>
-        <path
-          d={caminho}
-          fill="none"
-          stroke="var(--azul)"
-          strokeWidth="1.2"
-          strokeDasharray="3 3"
-          opacity="0.75"
-        />
-        <circle cx={cx} cy={cy} r="3.5" fill="var(--amarelo)" />
-      </svg>
+      {uf && centro && (
+        <svg
+          className="absolute inset-0 h-full w-full"
+          viewBox={`0 0 ${largura} ${altura}`}
+        >
+          <path
+            d={`M ${centro[0]} ${centro[1]} H ${
+              centro[0] + (faixaX - centro[0]) * 0.45
+            } V ${entradaY} H ${faixaX - 4}`}
+            fill="none"
+            stroke="var(--amarelo)"
+            strokeWidth="1.2"
+            strokeDasharray="4 3"
+            opacity="0.8"
+          />
+          <circle cx={centro[0]} cy={centro[1]} r="3.5" fill="var(--amarelo)" />
+        </svg>
+      )}
 
       <div
-        className="entra absolute rounded-sm border"
+        className="absolute flex flex-col justify-between"
         style={{
           left: faixaX,
-          top: topo,
+          top: topoY,
           width: faixaLargura,
-          background: "var(--cartao)",
-          borderColor: "var(--borda-viva)",
-          boxShadow: "0 0 24px -6px rgba(0,0,0,.95)",
+          height: altura - topoY - margem,
         }}
       >
-        <div
-          className="flex items-baseline justify-between border-b px-2 py-1"
-          style={{ borderColor: "var(--borda)" }}
-        >
-          <strong className="font-mono text-[15px] font-bold text-[var(--amarelo)]">
-            {uf.uf.toUpperCase()}
-          </strong>
-          <span className="font-mono text-[9px] text-[var(--texto-fraco)]">
-            {percentual(uf.percentual_totalizado)} apurado
-          </span>
-        </div>
+        {/* Lugar 1: o estado. */}
+        <Lugar altura={alturaTopo} destaque>
+          {uf ? (
+            <motion.div
+              key={`uf-${uf.uf}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.18 }}
+              className="flex h-full flex-col justify-center px-3"
+            >
+              <p className="font-mono text-[26px] font-bold leading-none text-[var(--amarelo)]">
+                {uf.uf.toUpperCase()}
+              </p>
+              <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
+                {percentual(uf.percentual_totalizado)} apurado
+              </p>
+            </motion.div>
+          ) : (
+            <p className="flex h-full items-center justify-center px-3 text-center text-[9px] leading-tight text-[var(--texto-fraco)]">
+              clique num estado
+            </p>
+          )}
+        </Lugar>
 
-        {porCandidato.length === 0 ? (
-          <p className="px-2 py-3 text-center text-[10px] text-[var(--texto-fraco)]">
-            sem voto apurado
-          </p>
-        ) : (
-          porCandidato.map(([numero, votos]) => {
-            const c = corCandidato(numero);
-            const foto = fotos[numero]?.foto;
-            return (
-              <div key={numero} className="flex items-center gap-2 px-2 py-1.5">
-                <div
-                  className="h-[38px] w-[30px] shrink-0 overflow-hidden rounded-[2px]"
-                  style={{ border: `1px solid ${c.forte}` }}
+        {/* Lugares 2 e 3: os candidatos, mais votado primeiro. */}
+        {[0, 1].map((posicao) => {
+          const par = ordenados[posicao];
+          return (
+            <Lugar key={posicao} altura={118}>
+              {par && uf ? (
+                <motion.div
+                  key={`${uf.uf}-${par[0]}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.18 }}
+                  className="flex h-full items-center gap-2 px-2"
                 >
-                  {foto ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={foto}
-                      alt={nomeExibicao(numero, numero)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div
-                      className="flex h-full w-full items-center justify-center font-mono text-[11px]"
-                      style={{ background: c.fraca, color: c.forte }}
+                  <Retrato numero={par[0]} foto={fotos[par[0]]?.foto} />
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className="truncate text-[11px] font-bold leading-tight"
+                      style={{ color: corCandidato(par[0]).forte }}
                     >
-                      {numero}
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p
-                    className="truncate text-[10px] font-bold leading-tight"
-                    style={{ color: c.forte }}
-                  >
-                    {nomeExibicao(numero, numero)}
-                  </p>
-                  <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
-                    {inteiro(votos)} votos
-                  </p>
-                </div>
-
-                <span
-                  className="shrink-0 font-mono text-[17px] font-bold leading-none"
-                  style={{ color: c.forte }}
-                >
-                  {/* Encadeamento opcional de proposito: campo novo do
-                      schema. Enquanto a API nao sobe com ele, o detalhe mostra
-                      "—" em vez de derrubar o painel inteiro -- divergencia de
-                      versao entre API e tela nao pode apagar a apuracao. */}
-                  {percentual(uf.percentual_por_candidato?.[numero])}
-                </span>
-              </div>
-            );
-          })
-        )}
+                      {nomeExibicao(par[0], par[0])}
+                    </p>
+                    <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
+                      {inteiro(par[1])} votos
+                    </p>
+                    <p
+                      className="mt-1 font-mono text-[20px] font-bold leading-none"
+                      style={{ color: corCandidato(par[0]).forte }}
+                    >
+                      {/* Encadeamento opcional: campo novo do schema. Sem ele
+                          o detalhe mostra "—" em vez de derrubar o painel. */}
+                      {percentual(uf.percentual_por_candidato?.[par[0]])}
+                    </p>
+                  </div>
+                </motion.div>
+              ) : null}
+            </Lugar>
+          );
+        })}
       </div>
+    </div>
+  );
+}
+
+/** Moldura de um dos lugares fixos. Fica na tela mesmo vazia. */
+function Lugar({
+  altura,
+  destaque = false,
+  children,
+}: {
+  altura: number;
+  destaque?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="w-full overflow-hidden rounded-sm border"
+      style={{
+        height: altura,
+        background: "var(--cartao-interno)",
+        borderColor: destaque ? "var(--amarelo)" : "var(--borda)",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Retrato({ numero, foto }: { numero: string; foto?: string }) {
+  const c = corCandidato(numero);
+  return (
+    <div
+      className="h-[62px] w-[48px] shrink-0 overflow-hidden rounded-[2px]"
+      style={{ border: `1px solid ${c.forte}` }}
+    >
+      {foto ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={foto} alt={numero} className="h-full w-full object-cover" />
+      ) : (
+        <div
+          className="flex h-full w-full items-center justify-center font-mono text-[13px]"
+          style={{ background: c.fraca, color: c.forte }}
+        >
+          {numero}
+        </div>
+      )}
     </div>
   );
 }

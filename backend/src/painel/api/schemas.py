@@ -16,14 +16,31 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, field_serializer
 
 
+def _em_duas_casas(valor):  # noqa: ANN001, ANN201
+    """Formata Decimal com duas casas, inclusive dentro de dict e list.
+
+    A versao anterior so tratava campo escalar. Num `dict[str, Decimal]` o
+    serializador recebe o DICIONARIO, nao o Decimal, e os valores internos
+    saiam com a escala da coluna do banco -- `66.1700` ao lado de `66.17` na
+    mesma tela, para o mesmo numero. Percentual do TSE tem de sair com a mesma
+    precisao em todo lugar, senao a tela sugere exatidao que a origem nao
+    publicou.
+    """
+    if isinstance(valor, Decimal):
+        return f"{valor:.2f}"
+    if isinstance(valor, dict):
+        return {k: _em_duas_casas(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_em_duas_casas(v) for v in valor]
+    return valor
+
+
 class _Base(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     @field_serializer("*", when_used="json")
     def _decimal_como_string(self, valor):  # noqa: ANN001
-        if isinstance(valor, Decimal):
-            return f"{valor:.2f}"
-        return valor
+        return _em_duas_casas(valor)
 
 
 class Candidato(_Base):

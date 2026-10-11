@@ -20,13 +20,28 @@ VIRADA = datetime(2026, 10, 25, 17, 0)
 
 
 def cfg(**extra) -> Settings:
-    return Settings(tse_turno=1, tse_turno2_a_partir_de=VIRADA, **extra)
+    """Configuracao do teste, isolada do ambiente.
+
+    `_env_file=None` e deliberado. Sem isso o `Settings` le o `.env` do
+    diretorio corrente, e na VM esse arquivo JA tem a virada agendada -- o
+    mesmo teste passava na maquina de desenvolvimento, onde nao ha `.env`, e
+    falhava em producao. Teste que depende de configuracao de ambiente so
+    descobre isso no pior momento.
+    """
+    campos = dict(tse_turno=1, tse_turno2_a_partir_de=VIRADA)
+    campos.update(extra)
+    return Settings(_env_file=None, **campos)
 
 
 def test_sem_data_marcada_nada_muda():
     """Comportamento antigo preservado para quem nao usar o agendamento."""
-    s = Settings(tse_turno=1)
+    s = cfg(tse_turno2_a_partir_de=None)
     assert s.turno_alvo(em(2026, 10, 25, 23)) == 1
+
+
+def test_o_padrao_e_nao_agendar():
+    """Sem configuracao, o collector nao vira turno sozinho."""
+    assert Settings(_env_file=None).tse_turno2_a_partir_de is None
 
 
 def test_antes_da_hora_segue_no_primeiro_turno():
@@ -56,10 +71,7 @@ def test_data_sem_fuso_vale_como_horario_de_brasilia():
 
 def test_data_com_fuso_e_respeitada():
     """Uma hora antes em UTC e ainda 1o turno em Brasilia."""
-    s = Settings(
-        tse_turno=1,
-        tse_turno2_a_partir_de=datetime(2026, 10, 25, 20, 0, tzinfo=timezone.utc),
-    )
+    s = cfg(tse_turno2_a_partir_de=datetime(2026, 10, 25, 20, 0, tzinfo=timezone.utc))
     assert s.turno_alvo(em(2026, 10, 25, 16, 59)) == 1
     assert s.turno_alvo(em(2026, 10, 25, 17, 1)) == 2
 
