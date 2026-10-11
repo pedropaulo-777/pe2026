@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import type { ResumoUf } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { nomeDaUf } from "@/lib/ufs";
 import type { Geo } from "../mapa-tipos";
 import { margemPercentual, MARGEM_MAX } from "../mapa-tipos";
 import { CamadaDeVoos, useVoosDeVotos } from "./VooDeVotos";
@@ -343,7 +344,13 @@ function DetalheDoEstado({
   aoFechar: () => void;
 }) {
   // Antes de qualquer `return`: hook nao pode ficar atras de condicao.
-  const semMovimento = useMovimentoReduzido();
+  //
+  // Desestruturado de proposito. `useMovimentoReduzido()` devolve um objeto;
+  // atribui-lo inteiro deixa `semMovimento` sempre verdadeiro, e o TypeScript
+  // nao reclama porque a variavel so aparece em contexto booleano. O efeito
+  // foi a ligacao nascer pronta e sem pulso em TODA tela, inclusive nas que
+  // nao pedem movimento reduzido.
+  const { reduzido: semMovimento } = useMovimentoReduzido();
 
   const margem = 10;
   const faixaX = larguraMalha + margem;
@@ -353,6 +360,8 @@ function DetalheDoEstado({
   // O bloco mora no alto da faixa; a linha entra na altura do nome do estado.
   const topoY = margem;
   const entradaY = topoY + 26;
+
+  const nome = nomeDaUf(uf.uf);
 
   const ordenados = Object.entries(uf.por_candidato)
     .filter(([, v]) => v > 0)
@@ -390,78 +399,70 @@ function DetalheDoEstado({
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
       {caminho && centro && (
+        // `key` na SVG inteira: trocar de estado remonta a subarvore e o
+        // desenho recomeca. Sem isso o segundo clique encontrava os nos ja
+        // montados, o `initial` nao valia, e a ligacao simplesmente aparecia.
         <svg
+          key={uf.uf}
           className="absolute inset-0 h-full w-full overflow-visible"
           viewBox={`0 0 ${largura} ${altura}`}
+          shapeRendering="geometricPrecision"
         >
-          <defs>
-            <filter id="brilho-ligacao" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2.2" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          {/* Halo largo e translucido, depois o traco fino por cima: o brilho
-              vem da sobreposicao, nao de sombra, que SVG nao tem. */}
-          <motion.path
-            key={`halo-${uf.uf}`}
-            d={caminho}
-            fill="none"
-            stroke="var(--verde-claro)"
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity="0.16"
-            filter="url(#brilho-ligacao)"
-            strokeDasharray={comprimento}
-            initial={{ strokeDashoffset: semMovimento ? 0 : comprimento }}
-            animate={{ strokeDashoffset: 0 }}
-            transition={{ duration: semMovimento ? 0 : 0.5, ease: "easeOut" }}
-          />
-          <motion.path
-            key={`traco-${uf.uf}`}
-            d={caminho}
-            fill="none"
-            stroke="var(--verde-claro)"
-            strokeWidth="1.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity="0.75"
-            strokeDasharray={comprimento}
-            initial={{ strokeDashoffset: semMovimento ? 0 : comprimento }}
-            animate={{ strokeDashoffset: 0 }}
-            transition={{ duration: semMovimento ? 0 : 0.5, ease: "easeOut" }}
-          />
-
-          {/* Pulso percorrendo a linha ja pronta. */}
-          {!semMovimento && (
+          {/* Brilho por CAMADAS, sem `feGaussianBlur`.
+              O filtro obrigava o navegador a rasterizar a linha antes de
+              desenhar, e o resultado aparecia serrilhado -- tanto mais quanto
+              mais inclinado o trecho, porque a diagonal e onde a escada de
+              pixels se ve. Tres tracos sobrepostos, do largo e translucido ao
+              fino e opaco, dao o mesmo halo e continuam vetor ate o fim. */}
+          {[
+            { w: 7, o: 0.07 },
+            { w: 3.4, o: 0.14 },
+            { w: 1.4, o: 0.85 },
+          ].map((camada) => (
             <motion.path
-              key={`pulso-${uf.uf}`}
+              key={camada.w}
               d={caminho}
               fill="none"
               stroke="var(--verde-claro)"
-              strokeWidth="2.2"
+              strokeWidth={camada.w}
               strokeLinecap="round"
-              opacity="0.9"
-              filter="url(#brilho-ligacao)"
-              strokeDasharray={`16 ${comprimento}`}
-              initial={{ strokeDashoffset: comprimento }}
-              animate={{ strokeDashoffset: -16 }}
-              transition={{
-                duration: 1.9,
-                ease: "linear",
-                repeat: Infinity,
-                repeatDelay: 1.1,
-                delay: 0.5,
-              }}
+              strokeLinejoin="round"
+              opacity={camada.o}
+              strokeDasharray={comprimento}
+              initial={{ strokeDashoffset: semMovimento ? 0 : comprimento }}
+              animate={{ strokeDashoffset: 0 }}
+              transition={{ duration: semMovimento ? 0 : 0.5, ease: "easeOut" }}
             />
-          )}
+          ))}
+
+          {/* Pulso percorrendo a linha ja pronta. */}
+          {!semMovimento &&
+            [
+              { w: 6, o: 0.16 },
+              { w: 2.2, o: 0.9 },
+            ].map((camada) => (
+              <motion.path
+                key={`pulso-${camada.w}`}
+                d={caminho}
+                fill="none"
+                stroke="var(--verde-claro)"
+                strokeWidth={camada.w}
+                strokeLinecap="round"
+                opacity={camada.o}
+                strokeDasharray={`16 ${comprimento}`}
+                initial={{ strokeDashoffset: comprimento }}
+                animate={{ strokeDashoffset: -16 }}
+                transition={{
+                  duration: 1.9,
+                  ease: "linear",
+                  repeat: Infinity,
+                  repeatDelay: 1.1,
+                  delay: 0.5,
+                }}
+              />
+            ))}
 
           <motion.circle
-            key={`origem-${uf.uf}`}
             cx={centro[0]}
             cy={centro[1]}
             r="3"
@@ -487,12 +488,22 @@ function DetalheDoEstado({
         style={{ left: faixaX, top: topoY, width: faixaLargura }}
       >
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="font-mono text-[27px] font-bold leading-none text-[var(--amarelo)]">
-              {uf.uf.toUpperCase()}
+          <div className="min-w-0">
+            {/* Corpo conforme o nome: "Acre" e "Rio Grande do Norte" dividem
+                a mesma faixa estreita. Tamanho fixo ou truncava o nome longo,
+                ou desperdicava a faixa com o curto. */}
+            <p
+              className="font-bold leading-[1.08] text-[var(--amarelo)]"
+              style={{
+                fontSize:
+                  nome.length <= 9 ? 23 : nome.length <= 14 ? 19 : 16,
+              }}
+            >
+              {nome}
             </p>
             <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
-              {percentual(uf.percentual_totalizado)} apurado
+              {uf.uf.toUpperCase()} · {percentual(uf.percentual_totalizado)}{" "}
+              apurado
             </p>
           </div>
 

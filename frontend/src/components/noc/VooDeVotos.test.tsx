@@ -20,6 +20,7 @@ function resumo(uf: string, porCandidato: Record<string, number>): ResumoUf {
     lider_percentual: null,
     diferenca_para_segundo: null,
     por_candidato: porCandidato,
+    percentual_por_candidato: {},
   };
 }
 
