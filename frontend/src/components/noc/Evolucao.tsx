@@ -271,10 +271,18 @@ export function Evolucao({
           <p className="font-mono text-[10px] tracking-wider text-[var(--texto-fraco)]">
             SEM SÉRIE TEMPORAL
           </p>
-          <p className="text-[9px] leading-tight text-[var(--texto-fraco)]">
+          {/* Diz POR QUE não há série, e não só que não há.
+              Um gráfico vazio num painel eleitoral levanta a suspeita errada:
+              parece coleta falhando. Quando todos os snapshots compartilham o
+              mesmo instante, a causa quase sempre é esta — a coleta começou
+              depois de a apuração fechar, e a divulgação do TSE não arquiva
+              histórico: cada arquivo é sobrescrito com o estado atual, sem
+              índice e sem série. Os estados intermediários existiram só
+              enquanto a apuração corria. */}
+          <p className="max-w-[340px] text-[9px] leading-snug text-[var(--texto-fraco)]">
             {instantes === 1
-              ? "todos os snapshots têm o mesmo horário de totalização"
-              : "nenhum snapshot com horário informado"}
+              ? "todos os snapshots têm o mesmo horário de totalização — a coleta começou depois do fim desta apuração, e o TSE não publica histórico: cada arquivo é sobrescrito com o estado atual"
+              : "nenhum snapshot com horário de totalização informado"}
           </p>
         </div>
       ) : (

@@ -220,7 +220,26 @@ export default function Painel() {
         </div>
 
         <div className="flex min-h-0 flex-1 gap-2">
-        {/* Mapa a esquerda, sem moldura.
+        {/* Evolucao a esquerda, dividindo a sobra com a coluna da direita.
+            E o unico painel cuja leitura depende de area: duas series a um
+            ponto percentual de distancia precisam de altura para se separar e
+            de largura para mostrar os degraus de cada bloco. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Moldura
+            titulo="EVOLUÇÃO PERCENTUAL"
+            origem="calculo"
+            className="min-h-0 flex-1"
+          >
+            <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
+          </Moldura>
+        </div>
+
+        {/* Mapa ao CENTRO, sem moldura.
+            Centro nao e so estetica: os voos de votos saem de cada estado em
+            direcao ao candidato que os recebeu, e os destinos sao os cantos
+            superiores do proprio mapa. Com o mapa na lateral, o voo que vai
+            para a direita apontava para o meio da tela, e nao para a foto do
+            candidato -- a leitura do gesto se perdia.
             Solto sobre o fundo: quadro, titulo e selo em volta dele so
             competiam com a leitura, e o contraste entre emoldurado e solto e
             o que o poe em primeiro plano.
@@ -261,26 +280,13 @@ export default function Painel() {
           </div>
         </div>
 
-        {/* Evolucao no centro, com toda a sobra.
-            Herda tambem o espaco que a lista de estados ocupava. E o unico
-            painel cuja leitura depende de area: duas series a um ponto
-            percentual de distancia precisam de altura para se separar e de
-            largura para mostrar os degraus de cada bloco. */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Moldura
-            titulo="EVOLUÇÃO PERCENTUAL"
-            origem="calculo"
-            className="min-h-0 flex-1"
-          >
-            <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
-          </Moldura>
-        </div>
-
         {/* Coluna da direita: as tres pecas de acompanhamento, empilhadas.
             Velocidade e fluxo medem como a coleta esta andando; a lista de
-            estados fica entre as duas. Largura fixa porque nenhuma das tres
-            ganha leitura com espaco extra -- a sobra toda vai para o grafico. */}
-        <div className="flex w-[320px] shrink-0 flex-col gap-2">
+            estados fica entre as duas.
+            Cresce com o mesmo `flex-1` do grafico: com as duas laterais
+            iguais, a sobra se divide em partes iguais e o mapa fica no centro
+            da tela, que e o que os voos de votos exigem. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Moldura titulo="VELOCIDADE DA APURAÇÃO" origem="calculo" altura={214}>
             {resultado ? (
               <Velocidade dados={resultado} />
