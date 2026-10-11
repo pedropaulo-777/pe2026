@@ -5,6 +5,7 @@ import { AMBIENTES, type Ambiente } from "@/lib/api";
 import type { Geo } from "@/components/mapa-tipos";
 import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { resultadoEmEspera } from "@/lib/emEspera";
 import { useNacional } from "@/hooks/useNacional";
 import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
@@ -202,7 +203,14 @@ export default function Painel() {
             {resultado ? (
               <PlacarCentral dados={resultado} />
             ) : semDados ? (
-              <AguardandoPleito ambiente={ambiente} />
+              /* Pleito ainda nao publicado: a mesma estrutura, em cinza e
+                 zerada, com o aviso sobre a corda. Monta a tela antes da
+                 apuracao, o que permite conferir enquadramento e fotos na
+                 vespera em vez de descobrir problema no dia. */
+              <PlacarCentral
+                dados={resultadoEmEspera(ambiente.eleicao ?? 0)}
+                aguardando
+              />
             ) : erro ? (
               <Esperando texto={`falha na api: ${erro}`} />
             ) : (
@@ -212,27 +220,12 @@ export default function Painel() {
         </div>
 
         <div className="flex min-h-0 flex-1 gap-2">
-        {/* Coluna esquerda — só a evolução, ocupando tudo.
-            É o único painel cuja leitura depende de área: duas séries a um
-            ponto percentual de distância precisam de altura para se separar e
-            de largura para mostrar os degraus de cada bloco. */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Moldura
-            titulo="EVOLUÇÃO PERCENTUAL"
-            origem="calculo"
-            className="min-h-0 flex-1"
-          >
-            <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
-          </Moldura>
-        </div>
-
-        {/* Mapa central, sem moldura.
-            Solto sobre o fundo: o mapa e a peca que o olho procura primeiro, e
-            quadro, titulo e selo em volta dele so competiam com a leitura. Os
-            paineis ao lado mantem moldura, e o contraste entre emoldurado e
-            solto e o que coloca o mapa em primeiro plano.
-            O selo de origem sai daqui, mas nao do painel: totalizacao,
-            apuracao e estados continuam marcados, e o ambiente sintetico tem
+        {/* Mapa a esquerda, sem moldura.
+            Solto sobre o fundo: quadro, titulo e selo em volta dele so
+            competiam com a leitura, e o contraste entre emoldurado e solto e
+            o que o poe em primeiro plano.
+            O selo de origem sai do mapa, mas nao do painel: totalizacao,
+            apuracao e estados seguem marcados, e o ambiente sintetico tem
             faixa propria no topo. Nenhuma projecao e exibida no mapa. */}
         <div
           className={`relative flex min-h-0 ${larguraMapa ? "shrink-0" : "flex-1"}`}
@@ -268,15 +261,38 @@ export default function Painel() {
           </div>
         </div>
 
-        {/* Coluna direita — mesmo `flex-1` da esquerda.
-            Com as duas colunas crescendo igual, a sobra se divide em partes
-            iguais e o mapa fica no centro da tela, em vez de empurrado para a
-            direita por uma coluna esquerda larga. */}
-        <div className="flex min-w-0 flex-1 gap-2">
+        {/* Evolucao no centro, com toda a sobra.
+            Herda tambem o espaco que a lista de estados ocupava. E o unico
+            painel cuja leitura depende de area: duas series a um ponto
+            percentual de distancia precisam de altura para se separar e de
+            largura para mostrar os degraus de cada bloco. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Moldura
+            titulo="EVOLUÇÃO PERCENTUAL"
+            origem="calculo"
+            className="min-h-0 flex-1"
+          >
+            <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
+          </Moldura>
+        </div>
+
+        {/* Coluna da direita: as tres pecas de acompanhamento, empilhadas.
+            Velocidade e fluxo medem como a coleta esta andando; a lista de
+            estados fica entre as duas. Largura fixa porque nenhuma das tres
+            ganha leitura com espaco extra -- a sobra toda vai para o grafico. */}
+        <div className="flex w-[320px] shrink-0 flex-col gap-2">
+          <Moldura titulo="VELOCIDADE DA APURAÇÃO" origem="calculo" altura={214}>
+            {resultado ? (
+              <Velocidade dados={resultado} />
+            ) : (
+              <Esperando texto="sem dado" />
+            )}
+          </Moldura>
+
           <Moldura
             titulo="ESTADOS"
             origem="oficial"
-            className="min-w-0 flex-1"
+            className="min-h-0 flex-1"
             corpoClassName="overflow-y-auto"
           >
             <ListaUfs
@@ -286,34 +302,13 @@ export default function Painel() {
             />
           </Moldura>
 
-          {/* Ao lado dos estados: as duas medem como a coleta está andando, e
-              ficam juntas uma sobre a outra. Saíram da coluna da esquerda
-              para devolver a área inteira ao gráfico de evolução. */}
-          <div className="flex w-[300px] shrink-0 flex-col gap-2">
-            <Moldura
-              titulo="VELOCIDADE DA APURAÇÃO"
-              origem="calculo"
-              altura={214}
-            >
-              {resultado ? (
-                <Velocidade dados={resultado} />
-              ) : (
-                <Esperando texto="sem dado" />
-              )}
-            </Moldura>
-
-            <Moldura
-              titulo="FLUXO DE COLETA"
-              origem="oficial"
-              className="min-h-0 flex-1"
-            >
-              <Telemetria
-                status={status}
-                ufs={ufs}
-                snapshotId={resultado?.snapshot_id ?? null}
-              />
-            </Moldura>
-          </div>
+          <Moldura titulo="FLUXO DE COLETA" origem="oficial" altura={196}>
+            <Telemetria
+              status={status}
+              ufs={ufs}
+              snapshotId={resultado?.snapshot_id ?? null}
+            />
+          </Moldura>
         </div>
         </div>
       </div>
@@ -338,23 +333,6 @@ function Indicador({
       />
       {ok ? rotuloOk : rotuloFalha}
     </span>
-  );
-}
-
-function AguardandoPleito({ ambiente }: { ambiente: Ambiente }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-1">
-      <p className="respiro font-mono text-sm tracking-[0.2em] text-[var(--amarelo)]">
-        AGUARDANDO DIVULGAÇÃO
-      </p>
-      <p className="text-[11px] text-[var(--texto-fraco)]">
-        {ambiente.nota ?? "sem dado para este pleito"}
-      </p>
-      <p className="text-[10px] text-[var(--texto-fraco)]">
-        O coletor consulta em intervalo crescente enquanto os arquivos não
-        existem, para não ser bloqueado pelo TSE.
-      </p>
-    </div>
   );
 }
 

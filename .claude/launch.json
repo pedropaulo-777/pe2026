@@ -4,9 +4,15 @@
     {
       "name": "painel-frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "4300"
+      ],
       "cwd": "frontend",
-      "port": 3000
+      "port": 4300
     }
   ]
 }

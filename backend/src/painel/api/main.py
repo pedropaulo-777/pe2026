@@ -79,9 +79,17 @@ async def saude(session: Session = Depends(get_session)) -> dict:
 
 
 @app.get("/oficial/status", response_model=schemas.StatusColeta, tags=["oficial"])
-async def status(session: Session = Depends(get_session)) -> schemas.StatusColeta:
-    """Saude da coleta: distingue 'TSE sem novidade' de 'coletor parado'."""
-    return queries.status_coleta(session)
+async def status(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+) -> schemas.StatusColeta:
+    """Saude da coleta: distingue 'TSE sem novidade' de 'coletor parado'.
+
+    `eleicao` precisa existir aqui: o painel sempre a envia, e sem o parametro
+    declarado o FastAPI a descartava em silencio -- a aba do 2o turno exibia
+    os snapshots do 1o como se fossem dela.
+    """
+    return queries.status_coleta(session, eleicao=eleicao)
 
 
 @app.get(

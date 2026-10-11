@@ -56,7 +56,19 @@ export function ladosDoCabo(dados: ResultadoAbrangencia) {
  * cards, esses sim, são os publicados pelo TSE sobre o total de votos válidos.
  * Bases diferentes de propósito.
  */
-export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
+export function PlacarCentral({
+  dados,
+  aguardando = false,
+}: {
+  dados: ResultadoAbrangencia;
+  /**
+   * O TSE ainda nao publicou este pleito.
+   *
+   * Monta a mesma estrutura em tons de cinza, com tudo em zero e um aviso
+   * sobre a corda. Ver `lib/emEspera.ts` para o molde e para o porque.
+   */
+  aguardando?: boolean;
+}) {
   const [fotos, setFotos] = useState<Record<string, Foto>>({});
 
   useEffect(() => {
@@ -119,7 +131,9 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
       <motion.div
         className="absolute inset-y-0 left-0"
         style={{
-          background: `linear-gradient(90deg, ${corE.fraca} 0%, ${corE.cor} 88%, ${corE.forte} 100%)`,
+          background: aguardando
+            ? `linear-gradient(90deg, ${ESPERA.corda} 0%, ${ESPERA.cordaViva} 100%)`
+            : `linear-gradient(90deg, ${corE.fraca} 0%, ${corE.cor} 88%, ${corE.forte} 100%)`,
         }}
         animate={{ width: `${divisor}%` }}
         transition={{ type: "spring", stiffness: 55, damping: 18 }}
@@ -127,7 +141,9 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
       <motion.div
         className="absolute inset-y-0 right-0"
         style={{
-          background: `linear-gradient(270deg, ${corD.fraca} 0%, ${corD.cor} 88%, ${corD.forte} 100%)`,
+          background: aguardando
+            ? `linear-gradient(270deg, ${ESPERA.corda} 0%, ${ESPERA.cordaViva} 100%)`
+            : `linear-gradient(270deg, ${corD.fraca} 0%, ${corD.cor} 88%, ${corD.forte} 100%)`,
         }}
         animate={{ width: `${100 - divisor}%` }}
         transition={{ type: "spring", stiffness: 55, damping: 18 }}
@@ -162,6 +178,7 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           candidato={esquerda}
           foto={fotos[esquerda?.numero ?? ""]?.foto}
           lado="esquerda"
+          cinza={aguardando}
         />
 
         <div className="flex shrink-0 items-center gap-3">
@@ -169,10 +186,36 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
             candidato={esquerda}
             cor={corE}
             lado="esquerda"
-            lider={!empate && lideraEsquerda}
+            lider={!aguardando && !empate && lideraEsquerda}
+            cinza={aguardando}
           />
 
           <div className="w-[150px] shrink-0 text-center">
+            {/* Sem pleito publicado, a diferença dá lugar ao aviso.
+                Aqui e não sobreposto ao placar: por cima, a mensagem cobria os
+                dois cards de percentual e nenhum dos dois se lia. Esta coluna
+                já é o meio do cabo de guerra, que é onde ela foi pedida. */}
+            {aguardando ? (
+              <p
+                title={
+                  "Os arquivos deste pleito ainda não foram publicados pelo " +
+                  "TSE. O coletor consulta em intervalo crescente enquanto " +
+                  "eles não existem, para não ser bloqueado."
+                }
+                className="respiro font-mono text-[13px] font-bold leading-[1.35] tracking-[0.12em]"
+                style={{
+                  color: "var(--aviso-texto)",
+                  textShadow: "0 2px 8px rgba(0,0,0,.95)",
+                }}
+              >
+                AGUARDANDO
+                <br />
+                DADOS DO
+                <br />
+                T.S.E.
+              </p>
+            ) : (
+              <>
             {/* "DIFERENÇA" em vez de "CÁLCULO": num número solto no meio da
                 corda, dizer o que ele é vale mais que dizer de onde veio. A
                 cor e a explicação continuam as do selo de cálculo, então a
@@ -200,13 +243,16 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
                 {bloco.numero} +{inteiro(bloco.delta)}
               </motion.p>
             )}
+              </>
+            )}
           </div>
 
           <CardPercentual
             candidato={direita}
             cor={corD}
             lado="direita"
-            lider={!empate && !lideraEsquerda}
+            lider={!aguardando && !empate && !lideraEsquerda}
+            cinza={aguardando}
           />
         </div>
 
@@ -214,13 +260,15 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
           candidato={direita}
           foto={fotos[direita?.numero ?? ""]?.foto}
           lado="direita"
+          cinza={aguardando}
         />
       </div>
 
       {/* Depois do conteúdo, de propósito: a régua tem de ficar por cima dos
           cards, senão a marca do centro desaparece justamente no empate, que é
           quando ela importa. */}
-      <ReguaDaDivisao divisor={divisor} />
+      {/* A regua mede uma divisao que ainda nao existe. */}
+      {!aguardando && <ReguaDaDivisao divisor={divisor} />}
     </div>
   );
 }
@@ -239,6 +287,19 @@ export function PlacarCentral({ dados }: { dados: ResultadoAbrangencia }) {
  * se lê em ambos. `--verde-claro` escurece no tema claro e o texto preto
  * perderia contraste.
  */
+/**
+ * Tons do modo de espera.
+ *
+ * Cinza de proposito: no painel, cor de candidato significa quem recebeu
+ * voto. Sem pleito publicado nao ha voto, entao nao pode haver cor.
+ */
+const ESPERA = {
+  corda: "#1b1f24",
+  cordaViva: "#2d343c",
+  borda: "#3a424c",
+  texto: "#8b96a3",
+} as const;
+
 const VERDE_ABA = "#2ee57a";
 const VERDE_ABA_BORDA = "#009739";
 
@@ -457,14 +518,18 @@ function CardPercentual({
   cor,
   lado,
   lider = false,
+  cinza = false,
 }: {
   candidato: Candidato | undefined;
   cor: ReturnType<typeof corCandidato>;
   lado: "esquerda" | "direita";
   /** Tem mais votos que o outro. Pinta o fundo do card de verde. */
   lider?: boolean;
+  /** Pleito nao publicado: sem cor de candidato. */
+  cinza?: boolean;
 }) {
   const aDireita = lado === "direita";
+  const tom = cinza ? ESPERA.texto : cor.forte;
 
   // Fundo verde do card de quem está à frente, em degradê até transparente.
   //
@@ -493,20 +558,20 @@ function CardPercentual({
         // Borda e brilho seguem o candidato mesmo no card do líder: são
         // identidade, e trocá-las por verde apagaria de qual candidato é o
         // card justamente onde o olho para primeiro.
-        border: `1px solid ${cor.forte}`,
-        boxShadow: `0 0 24px -8px ${cor.forte}`,
+        border: `1px solid ${cinza ? ESPERA.borda : cor.forte}`,
+        boxShadow: cinza ? "none" : `0 0 24px -8px ${cor.forte}`,
       }}
     >
       <p
         className="font-mono text-[46px] font-bold leading-none tracking-tight"
-        style={{ color: cor.forte }}
+        style={{ color: tom }}
       >
         {percentual(candidato?.percentual)}
       </p>
 
       <p
         className="mt-1.5 border-t pt-1.5 font-mono text-[25px] font-bold leading-none text-white"
-        style={{ borderColor: `${cor.forte}55` }}
+        style={{ borderColor: cinza ? ESPERA.borda : `${cor.forte}55` }}
       >
         <NumeroQueSobe valor={candidato?.votos} />
       </p>
@@ -519,14 +584,20 @@ function Identidade({
   candidato,
   foto,
   lado,
+  cinza = false,
 }: {
   candidato: Candidato | undefined;
   foto?: string;
   lado: "esquerda" | "direita";
+  /** Pleito nao publicado: foto dessaturada e sem cor de candidato. */
+  cinza?: boolean;
 }) {
   if (!candidato) return <div className="flex-1" />;
 
-  const cor = corCandidato(candidato.numero);
+  const bruta = corCandidato(candidato.numero);
+  const cor = cinza
+    ? { cor: ESPERA.cordaViva, forte: ESPERA.borda, fraca: ESPERA.corda }
+    : bruta;
   const aDireita = lado === "direita";
   const nome = nomeExibicao(candidato.numero, candidato.nome);
 
@@ -545,7 +616,12 @@ function Identidade({
       >
         {foto ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={foto} alt={nome} className="h-full w-full object-cover" />
+          <img
+            src={foto}
+            alt={nome}
+            className="h-full w-full object-cover"
+            style={cinza ? { filter: "grayscale(1) brightness(0.72)" } : undefined}
+          />
         ) : (
           <div
             className="flex h-full w-full items-center justify-center font-mono text-3xl"
@@ -563,7 +639,10 @@ function Identidade({
       </div>
 
       <div className="min-w-0">
-        <h3 className="text-[27px] font-bold leading-[1.05] tracking-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.95)]">
+        <h3
+          className="text-[27px] font-bold leading-[1.05] tracking-tight drop-shadow-[0_2px_6px_rgba(0,0,0,.95)]"
+          style={{ color: cinza ? ESPERA.texto : "#fff" }}
+        >
           {nome}
         </h3>
 

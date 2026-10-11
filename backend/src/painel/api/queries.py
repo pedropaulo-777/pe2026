@@ -292,8 +292,23 @@ def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.Resum
     return resumos
 
 
-def status_coleta(session: Session) -> schemas.StatusColeta:
-    """Saude da coleta, para a tela distinguir TSE parado de coletor caido."""
+def status_coleta(
+    session: Session, eleicao: int | None = None
+) -> schemas.StatusColeta:
+    """Saude da coleta, para a tela distinguir TSE parado de coletor caido.
+
+    `eleicao` filtra o que e DO PLEITO; o resto e do COLETOR e fica global.
+
+    A distincao importa. Sem ela, a aba do 2o turno exibia os 29 snapshots e o
+    horario de totalizacao do 1o turno como se fossem dela -- numeros reais,
+    atribuidos ao pleito errado. No dia 25 isso significaria o cabecalho
+    mostrando dado velho do 1o turno ate o primeiro snapshot do 2o cair.
+
+    Ja `ultima_coleta` e o histograma de desfechos respondem "o coletor esta
+    vivo?", que nao e pergunta sobre pleito nenhum: o processo e o mesmo e
+    pola um pleito de cada vez. Filtra-los por eleicao faria a aba do pleito
+    que ainda nao comecou parecer coletor morto.
+    """
     uma_hora_atras = datetime.now(timezone.utc) - timedelta(hours=1)
 
     desfechos = {
@@ -305,11 +320,16 @@ def status_coleta(session: Session) -> schemas.StatusColeta:
         )
     }
 
+    def do_pleito(consulta):
+        return consulta if eleicao is None else consulta.where(Snapshot.eleicao == eleicao)
+
     return schemas.StatusColeta(
         ultima_coleta=session.scalar(select(func.max(PollLog.polled_at))),
-        ultimo_dado_oficial=session.scalar(select(func.max(Snapshot.totalizado_em))),
+        ultimo_dado_oficial=session.scalar(
+            do_pleito(select(func.max(Snapshot.totalizado_em)))
+        ),
         coletas_ultima_hora=sum(desfechos.values()),
         desfechos_ultima_hora=desfechos,
-        snapshots_total=session.scalar(select(func.count(Snapshot.id))) or 0,
+        snapshots_total=session.scalar(do_pleito(select(func.count(Snapshot.id)))) or 0,
         intervalo_coleta_s=get_settings().tse_poll_interval_s,
     )

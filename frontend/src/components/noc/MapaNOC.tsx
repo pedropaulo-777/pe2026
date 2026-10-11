@@ -145,7 +145,13 @@ export function MapaNOC({
 
   const cor = (sigla: string) => {
     const u = ufs.get(sigla);
-    if (!u?.lider_numero) return { fill: "#0b140e", stroke: "#1b3a26" };
+    // Sem lider conhecido o estado fica CINZA, nao verde-escuro.
+    //
+    // Cinza porque, no painel, cor identifica quem recebeu voto. Enquanto o
+    // TSE nao publica, ou enquanto a UF esta em 0%, nao ha voto a atribuir --
+    // e o verde anterior se confundia com os indicadores de saude e com a
+    // barra de totalizacao, que sao verdes de proposito.
+    if (!u?.lider_numero) return { fill: "#23282e", stroke: "#3a424c" };
     const c = corCandidato(u.lider_numero);
     const t = Math.min(margemPercentual(u), MARGEM_MAX) / MARGEM_MAX;
     return {
@@ -217,7 +223,7 @@ export function MapaNOC({
             y={c.centro[1]}
             textAnchor="middle"
             dominantBaseline="middle"
-            fontSize={dim.w > 700 ? 9 : 7.5}
+            fontSize={dim.w > 700 ? 11 : 9.5}
             fontFamily="ui-monospace, monospace"
             fill={destacada === c.sigla ? "#ffdf00" : "#cfe9d8"}
             opacity={destacada === c.sigla ? 1 : 0.75}
