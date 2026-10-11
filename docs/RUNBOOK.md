@@ -23,19 +23,19 @@ Ambiente: VM `pe2026`, Ubuntu 24.04.5. Serviço `painel-collector`.
 
 ## Deploy — publicar uma mudança na VM
 
-Caminho do repositório na VM: **`~/pe2026`** (minúsculo). Serviços:
+Caminho do repositório na VM: **`/home/pp/pe2026`** (minúsculo). Serviços:
 **`painel-frontend`**, **`painel-api`**, **`painel-collector`**.
 
 Frontend:
 
 ```bash
-cd ~/pe2026 && git pull && cd frontend && npm run build && sudo systemctl restart painel-frontend
+cd /home/pp/pe2026 && git pull && cd frontend && npm run build && sudo systemctl restart painel-frontend
 ```
 
 Backend:
 
 ```bash
-cd ~/pe2026 && git pull && sudo systemctl restart painel-api
+cd /home/pp/pe2026 && git pull && sudo systemctl restart painel-api
 ```
 
 O `&&` é de propósito: se o `git pull` falhar, nada é construído nem
@@ -45,7 +45,7 @@ mudança parece não ter sido feita. Quando algo "não apareceu", conferir
 primeiro se o `pull` rodou:
 
 ```bash
-cd ~/pe2026 && git log --oneline -1
+cd /home/pp/pe2026 && git log --oneline -1
 ```
 
 O restart no fim não é opcional: ver §6.5.
@@ -59,7 +59,7 @@ O restart no fim não é opcional: ver §6.5.
       noite é abaixo de 1 GB de bruto, mas o LVM tem espaço não alocado:
       `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`
 - [ ] **Backup fora da VM.** Dump periódico do PostgreSQL e cópia de
-      `~/pe2026/var/raw` para outra máquina. A VM é ponto único de falha.
+      `/home/pp/pe2026/var/raw` para outra máquina. A VM é ponto único de falha.
 - [ ] **Pré-registro da metodologia estatística** commitado e datado, se a
       análise for exibida. Parâmetro ajustado depois da apuração não tem
       credibilidade nenhuma.
@@ -129,19 +129,19 @@ systemd continua rodando em paralelo, intocado.
 ### 2.1 Preparar schema isolado
 
 ```bash
-cd ~/pe2026/backend
+cd /home/pp/pe2026/backend
 URL="$(sed -n 's/^DATABASE_URL=//p' .env)"
 psql "${URL/postgresql+psycopg:\/\//postgresql://}" -q -c "DROP SCHEMA IF EXISTS ensaio CASCADE; CREATE SCHEMA ensaio;"
 ALEMBIC_URL="${URL}?options=-csearch_path%3Densaio" ./.venv/bin/alembic upgrade head
-rm -rf ~/pe2026/var/ensaio
+rm -rf /home/pp/pe2026/var/ensaio
 ```
 
 ### 2.2 Subir o servidor sintético
 
 ```bash
-cd ~/pe2026/backend
+cd /home/pp/pe2026/backend
 nohup ./.venv/bin/python tools/ensaio_server.py \
-  --payloads "$(ls -d ~/pe2026/var/raw/oficial/6257/*/ | head -1)" \
+  --payloads "$(ls -d /home/pp/pe2026/var/raw/oficial/6257/*/ | head -1)" \
   --config tests/fixtures/tse/ele-c.json \
   --duracao 1800 --porta 8099 > /tmp/ensaio_server.log 2>&1 &
 echo $! > /tmp/ensaio_server.pid
@@ -150,7 +150,7 @@ echo $! > /tmp/ensaio_server.pid
 ### 2.3 Subir o collector do ensaio
 
 ```bash
-cd ~/pe2026/backend
+cd /home/pp/pe2026/backend
 URL="$(sed -n 's/^DATABASE_URL=//p' .env)"
 nohup env TSE_PROFILE=ensaio TSE_BASE_URL=http://127.0.0.1:8099 \
   TSE_POLL_INTERVAL_S=5 TSE_MAX_RPS=50 RAW_DIR=/home/pp/pe2026/var/ensaio \
@@ -220,7 +220,7 @@ sintetico, e nao esta implementada.
 
 ## 3. Véspera — 24/10
 
-- [ ] `cd ~/pe2026/backend && ./.venv/bin/alembic current` → deve ser `head`
+- [ ] `cd /home/pp/pe2026/backend && ./.venv/bin/alembic current` → deve ser `head`
 - [ ] `./.venv/bin/alembic check` → `No new upgrade operations detected`
 - [ ] `./.venv/bin/python -m pytest` → tudo verde
 - [ ] `systemctl is-enabled painel-collector` → `enabled`
@@ -300,7 +300,7 @@ systemctl show painel-collector -p MemoryCurrent -p NRestarts
 ```
 
 ```bash
-psql "$(sed -n 's/^DATABASE_URL=//p' ~/pe2026/backend/.env | sed 's|postgresql+psycopg://|postgresql://|')" -c "
+psql "$(sed -n 's/^DATABASE_URL=//p' /home/pp/pe2026/backend/.env | sed 's|postgresql+psycopg://|postgresql://|')" -c "
  select max(totalizado_em) as ultimo_dado,
         count(*) as snapshots,
         count(*) filter (where inconsistencias is not null) as com_divergencia
@@ -359,7 +359,7 @@ sudo systemctl restart postgresql
 
 O collector continua tentando e volta sozinho quando o banco voltar. Os
 payloads brutos **continuam sendo gravados em disco** mesmo com o banco fora —
-`~/pe2026/var/raw` — então nada se perde; só a materialização atrasa.
+`/home/pp/pe2026/var/raw` — então nada se perde; só a materialização atrasa.
 
 ### 6.4 Snapshot com divergência
 
@@ -389,7 +389,7 @@ Nao e cache do navegador e nao se resolve com reload.
 Diagnostico — build mais novo que o processo:
 
 ```bash
-stat -c '%y' ~/pe2026/frontend/.next/BUILD_ID
+stat -c '%y' /home/pp/pe2026/frontend/.next/BUILD_ID
 systemctl show painel-frontend -p ExecMainStartTimestamp --value
 ```
 
@@ -408,7 +408,7 @@ continua respondendo e nao ha alarme.
 ### 6.6 Disco cheio
 
 ```bash
-df -h / && du -sh ~/pe2026/var/raw
+df -h / && du -sh /home/pp/pe2026/var/raw
 ```
 
 Nunca apagar bruto. Se faltar espaço, estender o LVM (§1) ou mover a pasta para
