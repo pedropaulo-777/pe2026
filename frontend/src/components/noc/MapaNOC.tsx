@@ -402,8 +402,13 @@ function DetalheDoEstado({
         // `key` na SVG inteira: trocar de estado remonta a subarvore e o
         // desenho recomeca. Sem isso o segundo clique encontrava os nos ja
         // montados, o `initial` nao valia, e a ligacao simplesmente aparecia.
+        //
+        // O prefixo nao e enfeite: esta SVG e o bloco abaixo sao IRMAOS, e
+        // chave igual entre irmaos deixa a reconciliacao indefinida. Com as
+        // duas valendo `uf.uf`, o React montava a ligacao nova sem remover a
+        // antiga, e as linhas se acumulavam na tela a cada clique.
         <svg
-          key={uf.uf}
+          key={`ligacao-${uf.uf}`}
           className="absolute inset-0 h-full w-full overflow-visible"
           viewBox={`0 0 ${largura} ${altura}`}
           shapeRendering="geometricPrecision"
@@ -475,7 +480,7 @@ function DetalheDoEstado({
       )}
 
       <motion.div
-        key={uf.uf}
+        key={`bloco-${uf.uf}`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{
