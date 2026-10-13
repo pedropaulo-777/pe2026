@@ -192,6 +192,28 @@ nohup ./.venv/bin/python tools/ensaio_server.py \
 echo $! > /tmp/ensaio_server.pid
 ```
 
+#### Escolher o resultado final
+
+Sem `--resultado`, o ensaio repete o 1º turno real, com todos os candidatos.
+Com ele, o cenário vira um **2º turno sintético** terminando no percentual
+pedido:
+
+```bash
+  --resultado 22=63 ```
+
+O adversário não se escolhe: é o segundo colocado nacional, deduzido dos
+próprios payloads. Cada UF entra com a preferência que já demonstrou entre os
+dois no 1º turno e recebe um deslocamento único, igual para o país inteiro,
+calibrado para o nacional cair no número pedido. A ordem entre as UFs é
+preservada — o cenário escolhe o placar, não o mapa.
+
+O servidor imprime no arranque o que aplicou, incluindo quantas UFs trocam de
+lado. **Confira essa linha antes de dar o ensaio por bom**: ela é a única
+prova de que o cenário no ar é o que se pediu.
+
+Isto é dado sintético e só existe sob o perfil de ensaio. Não é projeção, não
+tem modelo por trás e nunca deve ser apresentado como apuração.
+
 ### 2.3 Subir o collector do ensaio
 
 ```bash

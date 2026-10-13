@@ -1,0 +1,284 @@
+"""Resultado escolhido: reescreve os payloads finais como um 2o turno dado.
+
+**Dado sintetico.** Serve so ao ensaio. Nada aqui toca a coleta oficial: o
+ensaio roda em schema proprio e com `RAW_DIR` proprio, e todo payload sai com
+o flag de ensaio (ver `progressao.FLAG_ENSAIO`). Resultado escolhido a mao
+nunca pode aparecer como apuracao -- e o motivo de este modulo viver sob
+`ensaio/` e nao ter nenhum chamador fora dele.
+
+## Por que transformar o payload FINAL
+
+Todo o resto do ensaio deriva dos finais: a progressao interpola ate eles, e o
+nacional e a soma das UFs. Mexer aqui, uma vez, no carregamento, deixa a
+progressao, a ordem de chegada, os lotes e a conferencia de integridade
+exatamente como estao -- e preserva a invariante que sustenta o ensaio: em
+`fracao = 1` cada UF devolve o payload final, e a soma delas devolve o
+nacional.
+
+Mexer na progressao, por outro lado, exigiria uma segunda curva so para
+chegar ao alvo, e essa curva teria de ser nao monotonica em algum trecho.
+Voto andando para tras no painel e justamente o que o ensaio existe para
+evitar.
+
+## Por que oscilacao uniforme, e em log-odds
+
+O 2o turno tem dois candidatos, e cada UF entra com a preferencia relativa
+que ela JA demonstrou no 1o turno entre esses dois. Sobre essa base aplica-se
+um deslocamento unico, igual para o pais inteiro, calibrado para o nacional
+cair no percentual pedido.
+
+Uniforme porque e a transformacao que nao inventa geografia: o Nordeste
+continua mais a esquerda que o Sul, a ordem entre as UFs e preservada, e o
+que muda e so o nivel geral. Inventar oscilacao por regiao seria escolher,
+alem do resultado, o mapa -- e o mapa e justamente o que se quer OBSERVAR no
+ensaio.
+
+Em log-odds, e nao em pontos percentuais, porque somar pontos estoura os
+extremos: uma UF com 92% nao pode receber +15 pontos. A mesma soma em
+log-odds comprime perto das bordas, mantem tudo dentro de (0, 1) e desloca
+mais onde a disputa e mais equilibrada, que e como uma viragem real se
+distribui.
+
+## O que esta simulacao NAO e
+
+Nao e previsao, nao e projecao e nao tem modelo por tras: e um numero que
+alguem escolheu, espalhado pelos estados de um jeito plausivel, para
+exercitar a tela. O painel so deve servi-lo sob o rotulo de ensaio.
+"""
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import dataclass
+from decimal import Decimal
+
+from .progressao import pct_tse
+
+#: Afasta de 0 e de 1 antes do log, que e infinito nas duas bordas. Uma UF em
+#: que um dos dois nao teve voto nenhum entra como quase-zero em vez de
+#: quebrar a conta.
+_MARGEM = 1e-6
+
+#: Intervalo da busca do deslocamento. +-20 em log-odds cobre do quase-zero ao
+#: quase-um com folga; alvo fora disso seria 0% ou 100% nacional.
+_LIMITE = 20.0
+
+
+@dataclass(frozen=True)
+class ResultadoAlvo:
+    """Percentual nacional de UM candidato sobre os votos validos."""
+
+    numero: str
+    percentual: Decimal
+
+    @classmethod
+    def de_texto(cls, texto: str) -> "ResultadoAlvo":
+        """Le `22=63` ou `22=63,4`, como vem da linha de comando."""
+        numero, _, valor = texto.partition("=")
+        numero, valor = numero.strip(), valor.strip().replace(",", ".")
+        if not numero or not valor:
+            raise ValueError(f"resultado invalido: {texto!r}; esperado 22=63")
+        pct = Decimal(valor)
+        if not (Decimal(0) < pct < Decimal(100)):
+            raise ValueError(f"percentual fora de (0, 100): {pct}")
+        return cls(numero=numero, percentual=pct)
+
+
+@dataclass(frozen=True)
+class Aplicacao:
+    """O que saiu da transformacao, para registro no log do ensaio."""
+
+    finais: dict[tuple[str, str], dict]
+    numero: str
+    adversario: str
+    deslocamento: float
+    percentual_obtido: Decimal
+    ufs_viradas: int
+
+
+def _candidatos(corpo: dict) -> list[dict]:
+    return [
+        cand
+        for carg in corpo.get("carg") or []
+        for agr in carg.get("agr") or []
+        for par in agr.get("par") or []
+        for cand in par.get("cand") or []
+    ]
+
+
+def _votos(corpo: dict) -> dict[str, int]:
+    return {str(c.get("n") or ""): int(c.get("vap") or 0) for c in _candidatos(corpo)}
+
+
+def _validos(corpo: dict) -> int:
+    """Votos validos da abrangencia.
+
+    Prefere `v.vv`, que e o numero que o painel exibe; cai na soma dos
+    candidatos se o grupo faltar, para o modulo continuar util em payload
+    recortado de teste.
+    """
+    declarado = int((corpo.get("v") or {}).get("vv") or 0)
+    return declarado or sum(_votos(corpo).values())
+
+
+def _logit(p: float) -> float:
+    p = min(max(p, _MARGEM), 1 - _MARGEM)
+    return math.log(p / (1 - p))
+
+
+def _sigmoide(x: float) -> float:
+    return 1 / (1 + math.exp(-x))
+
+
+def _nacional(bases: list[tuple[int, float]], deslocamento: float) -> float:
+    """Percentual nacional que um dado deslocamento produz."""
+    total = sum(v for v, _ in bases)
+    if total <= 0:
+        return 0.0
+    return sum(v * _sigmoide(_logit(p) + deslocamento) for v, p in bases) / total
+
+
+def _resolver(bases: list[tuple[int, float]], alvo: float) -> float:
+    """Deslocamento em log-odds que leva o nacional ao alvo.
+
+    Bisseccao, e nao formula fechada: soma de sigmoides nao inverte
+    analiticamente. Como `_nacional` e monotonica crescente no deslocamento, a
+    bisseccao converge sempre, e 80 passos sobre +-20 deixam o erro muito
+    abaixo da segunda casa decimal, que e toda a precisao que o TSE publica.
+    """
+    baixo, alto = -_LIMITE, _LIMITE
+    for _ in range(80):
+        meio = (baixo + alto) / 2
+        if _nacional(bases, meio) < alvo:
+            baixo = meio
+        else:
+            alto = meio
+    return (baixo + alto) / 2
+
+
+def _pct_longo(parte: int, todo: int) -> str:
+    """Percentual sem arredondar, como o `pvapn` do TSE."""
+    if todo <= 0:
+        return "0"
+    valor = Decimal(parte) * 100 / Decimal(todo)
+    texto = f"{valor:.9f}".rstrip("0").rstrip(".")
+    return texto.replace(".", ",") or "0"
+
+
+def _com_dois(
+    corpo: dict,
+    primeiro: tuple[str, int],
+    segundo: tuple[str, int],
+) -> dict:
+    """Copia do payload com exatamente dois candidatos, maior primeiro."""
+    novo = copy.deepcopy(corpo)
+    por_numero = {str(c.get("n") or ""): c for c in _candidatos(novo)}
+    validos = primeiro[1] + segundo[1]
+
+    escolhidos: list[dict] = []
+    for numero, votos in sorted((primeiro, segundo), key=lambda par: -par[1]):
+        molde = por_numero.get(numero)
+        if molde is None:
+            # Candidato ausente naquela abrangencia. Monta a entrada a partir
+            # de outra para o payload manter o formato que o parser espera,
+            # em vez de perder um dos dois nomes do 2o turno.
+            molde = copy.deepcopy(next(iter(por_numero.values()), {}))
+            molde["n"] = numero
+            molde["nm"] = molde["nmu"] = numero
+        cand = copy.deepcopy(molde)
+        cand["vap"] = str(votos)
+        cand["pvap"] = pct_tse(votos, validos)
+        cand["pvapn"] = _pct_longo(votos, validos)
+        escolhidos.append(cand)
+
+    for carg in novo.get("carg") or []:
+        for agr in carg.get("agr") or []:
+            for par in agr.get("par") or []:
+                if par.get("cand"):
+                    par["cand"] = escolhidos
+                    escolhidos = []
+    return novo
+
+
+def _adversario(
+    finais: dict[tuple[str, str], dict],
+    chaves_uf: list[tuple[str, str]],
+    numero: str,
+) -> str:
+    """O segundo colocado nacional, somando as UFs.
+
+    Deduzido do dado em vez de pedido na linha de comando: o adversario do 2o
+    turno nao e uma escolha, e uma consequencia do 1o.
+    """
+    somados: dict[str, int] = {}
+    for chave in chaves_uf:
+        for n, v in _votos(finais[chave]).items():
+            somados[n] = somados.get(n, 0) + v
+    somados.pop(numero, None)
+    if not somados:
+        raise ValueError(f"nenhum adversario para o numero {numero}")
+    return max(somados, key=lambda n: somados[n])
+
+
+def aplicar(finais: dict[tuple[str, str], dict], alvo: ResultadoAlvo) -> Aplicacao:
+    """Reescreve os finais como um 2o turno terminando no percentual pedido.
+
+    Preserva, em cada UF, o total de votos validos e a ordem relativa entre as
+    UFs; muda so a divisao entre os dois candidatos.
+    """
+    chaves_uf = sorted(ch for ch in finais if ch[1] == "u" and ch[0] != "br")
+    if not chaves_uf:
+        raise ValueError("nenhum payload de UF para aplicar o resultado")
+
+    adversario = _adversario(finais, chaves_uf, alvo.numero)
+
+    bases: list[tuple[tuple[str, str], int, float]] = []
+    for chave in chaves_uf:
+        votos = _votos(finais[chave])
+        a, b = votos.get(alvo.numero, 0), votos.get(adversario, 0)
+        p = a / (a + b) if (a + b) > 0 else 0.5
+        bases.append((chave, _validos(finais[chave]), p))
+
+    deslocamento = _resolver(
+        [(v, p) for _, v, p in bases], float(alvo.percentual) / 100
+    )
+
+    novos: dict[tuple[str, str], dict] = {}
+    soma_a = soma_b = 0
+    viradas = 0
+    for chave, validos, p in bases:
+        ajustado = _sigmoide(_logit(p) + deslocamento)
+        a = int(round(validos * ajustado))
+        b = validos - a
+        if (p >= 0.5) != (a >= b):
+            viradas += 1
+        novos[chave] = _com_dois(finais[chave], (alvo.numero, a), (adversario, b))
+        soma_a += a
+        soma_b += b
+
+    for chave, corpo in finais.items():
+        if chave in novos:
+            continue
+        # O nacional vem da SOMA das UFs, nao de uma oscilacao propria: e o
+        # unico jeito de a conferencia de integridade do painel continuar
+        # fechando em qualquer instante do ensaio.
+        novos[chave] = (
+            _com_dois(corpo, (alvo.numero, soma_a), (adversario, soma_b))
+            if chave[0] == "br"
+            else corpo
+        )
+
+    total = soma_a + soma_b
+    obtido = (
+        (Decimal(soma_a) * 100 / Decimal(total)).quantize(Decimal("0.01"))
+        if total
+        else Decimal(0)
+    )
+    return Aplicacao(
+        finais=novos,
+        numero=alvo.numero,
+        adversario=adversario,
+        deslocamento=deslocamento,
+        percentual_obtido=obtido,
+        ufs_viradas=viradas,
+    )

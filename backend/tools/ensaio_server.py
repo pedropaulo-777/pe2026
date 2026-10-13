@@ -31,6 +31,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 
 from painel.ensaio.cenario import avanco_da_uf, expoente_do_candidato
 from painel.ensaio.progressao import FLAG_ENSAIO, pct_tse, progredir
+from painel.ensaio.resultado import ResultadoAlvo, aplicar
 
 AMBIENTE = "ensaio2026"
 
@@ -39,7 +40,11 @@ app = FastAPI(title="Ensaio - divulgacao simulada", docs_url=None, redoc_url=Non
 _estado: dict = {"finais": {}, "config": {}, "inicio": 0.0, "duracao": 3600.0}
 
 
-def carregar(payloads: Path, config: Path) -> None:
+def carregar(
+    payloads: Path,
+    config: Path,
+    alvo: ResultadoAlvo | None = None,
+) -> None:
     """Indexa os payloads finais por abrangencia e tipo."""
     finais: dict[tuple[str, str], dict] = {}
     for arquivo in sorted(payloads.rglob("*.json")):
@@ -54,6 +59,19 @@ def carregar(payloads: Path, config: Path) -> None:
 
     bruto = json.loads(config.read_text(encoding="utf-8"))
     bruto["f"] = FLAG_ENSAIO
+
+    if alvo is not None:
+        # Antes de qualquer outra coisa derivar dos finais: porte, curvas e
+        # progressao leem este dicionario, e todos devem ver o cenario ja
+        # transformado.
+        resultado = aplicar(finais, alvo)
+        finais = resultado.finais
+        print(
+            f"RESULTADO ESCOLHIDO (sintetico): {resultado.numero} com "
+            f"{resultado.percentual_obtido}% contra {resultado.adversario}; "
+            f"deslocamento {resultado.deslocamento:+.3f} em log-odds, "
+            f"{resultado.ufs_viradas} UFs trocam de lado"
+        )
 
     _estado["finais"] = finais
     _estado["config"] = bruto
@@ -305,10 +323,18 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--duracao", type=float, default=3600.0)
     parser.add_argument("--porta", type=int, default=8099)
+    parser.add_argument(
+        "--resultado",
+        help=(
+            "2o turno sintetico terminando no percentual dado, "
+            "ex.: 22=63. Sem isto o ensaio repete o 1o turno real."
+        ),
+    )
     args = parser.parse_args()
 
     _estado["duracao"] = args.duracao
-    carregar(args.payloads.expanduser(), args.config.expanduser())
+    alvo = ResultadoAlvo.de_texto(args.resultado) if args.resultado else None
+    carregar(args.payloads.expanduser(), args.config.expanduser(), alvo)
     ciclo, fracao = fase_atual()
     print(f"ciclo de 0 a 100% em {args.duracao:.0f}s, reiniciando em seguida")
     print(f"entrando no ciclo {ciclo} em {fracao:.2%} ({instante_simulado():%d/%m %H:%M})")
