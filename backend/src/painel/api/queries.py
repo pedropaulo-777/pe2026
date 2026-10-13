@@ -47,6 +47,48 @@ def _candidatos(session: Session, snapshot_id: int) -> list[CandidateResult]:
     )
 
 
+#: Folga sobre os votos que faltam, antes de dar a disputa por definida.
+#:
+#: `votos_restantes_estimados` supoe que as secoes que faltam tem o tamanho
+#: medio das ja totalizadas. E uma boa estimativa -- secao brasileira tem
+#: limite legal de eleitores, entao a media nao esconde cauda longa --, mas nao
+#: e um teto. As secoes do exterior, as de dificil acesso e as que dependem de
+#: transporte fisico de midia totalizam por ultimo e nao tem o mesmo perfil.
+#:
+#: 25% e barato: com diferenca grande, a conclusao atrasa poucos minutos. Errar
+#: para o outro lado seria dizer que alguem venceu e ter de desdizer.
+MARGEM_DEFINIDO = Decimal("1.25")
+
+
+def _vencedor_definido(
+    primeiro: CandidateResult,
+    segundo: CandidateResult,
+    restantes: int | None,
+) -> str | None:
+    """Os votos que faltam ainda podem mudar quem esta na frente?
+
+    Regra: a diferenca entre primeiro e segundo tem de superar, com folga,
+    todos os votos que ainda podem entrar. No pior caso concebivel cada um
+    desses votos vai para o segundo colocado -- se mesmo assim ele nao
+    alcanca, a disputa acabou.
+
+    Nao e projecao e nao usa tendencia: nada aqui supoe PARA QUEM os votos
+    restantes irao. E aritmetica sobre o que o TSE ja publicou.
+
+    **Isto nao e diplomacao.** O painel conclui que a aritmetica fechou; quem
+    proclama eleito e a Justica Eleitoral, e recurso, recontagem ou secao
+    anulada sao da competencia dela. Por isso a conclusao sai sob o rotulo de
+    calculo, nunca sob o de dado oficial.
+    """
+    diferenca = primeiro.votos - segundo.votos
+    if diferenca <= 0:
+        return None
+    if restantes is None:
+        # Sem secao pendente nao ha o que entrar: quem esta na frente venceu.
+        return primeiro.numero
+    return primeiro.numero if diferenca > restantes * MARGEM_DEFINIDO else None
+
+
 def _derivar(
     candidatos: list[CandidateResult], secoes_nao_totalizadas: int, secoes_totais: int,
     votos_validos: int,
@@ -91,6 +133,7 @@ def _derivar(
         diferenca_percentual=Decimal(primeiro.percentual) - Decimal(segundo.percentual),
         votos_restantes_estimados=restantes,
         lider_numero=primeiro.numero,
+        vencedor_definido=_vencedor_definido(primeiro, segundo, restantes),
     )
 
 

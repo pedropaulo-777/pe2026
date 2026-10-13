@@ -58,6 +58,8 @@ export function resultadoEmEspera(eleicao: number): ResultadoAbrangencia {
       diferenca_percentual: "0.00",
       votos_restantes_estimados: null,
       lider_numero: null,
+      // Pleito não publicado: não há aritmética a fechar.
+      vencedor_definido: null,
     },
     inconsistencias: null,
   };

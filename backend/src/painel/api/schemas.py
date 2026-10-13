@@ -82,6 +82,10 @@ class Derivado(_Base):
     diferenca_percentual: Decimal | None
     votos_restantes_estimados: int | None
     lider_numero: str | None
+    #: Numero do candidato cuja vitoria os votos que faltam ja nao podem
+    #: reverter, ou `None` enquanto puderem. E conclusao nossa, nao
+    #: proclamacao: quem diploma e a Justica Eleitoral.
+    vencedor_definido: str | None = None
 
 
 class ResultadoAbrangencia(_Base):

@@ -47,6 +47,12 @@ export type Derivado = {
   diferenca_percentual: string | null;
   votos_restantes_estimados: number | null;
   lider_numero: string | null;
+  /**
+   * Número de quem os votos que faltam já não podem alcançar, ou `null`
+   * enquanto podem. Conclusão nossa, nunca proclamação: quem diploma é a
+   * Justiça Eleitoral.
+   */
+  vencedor_definido: string | null;
 };
 
 export type ResultadoAbrangencia = {

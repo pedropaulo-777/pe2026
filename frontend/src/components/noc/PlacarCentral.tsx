@@ -7,6 +7,7 @@ import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { NumeroQueSobe } from "./NumeroQueSobe";
 import { Origem } from "../Origem";
+import { useMovimentoReduzido } from "@/hooks/useMovimentoReduzido";
 
 type Foto = { foto?: string };
 
@@ -82,6 +83,18 @@ export function PlacarCentral({
 
   const corE = corCandidato(esquerda?.numero);
   const corD = corCandidato(direita?.numero);
+
+  // ── Eleito ───────────────────────────────────────────────────────────
+  //
+  // Só no 2º turno. A conta do backend diz "os votos que faltam já não
+  // alcançam quem está na frente" -- no 2º turno isso é a eleição, porque só
+  // há dois nomes. No 1º, a mesma conta só garante o primeiro lugar, e
+  // primeiro lugar pode ir para segundo turno: escrever "eleito" ali seria
+  // afirmar o que o número não sustenta.
+  //
+  // `aguardando` exclui o pleito não publicado, onde tudo está em zero.
+  const eleito =
+    !aguardando && dados.turno === 2 ? dados.derivado.vencedor_definido : null;
 
   // ── Bloco: quem recebeu mais votos desde a leitura anterior ──────────
   //
@@ -179,6 +192,7 @@ export function PlacarCentral({
           foto={fotos[esquerda?.numero ?? ""]?.foto}
           lado="esquerda"
           cinza={aguardando}
+          eleito={eleito === esquerda?.numero}
         />
 
         <div className="flex shrink-0 items-center gap-3">
@@ -261,6 +275,7 @@ export function PlacarCentral({
           foto={fotos[direita?.numero ?? ""]?.foto}
           lado="direita"
           cinza={aguardando}
+          eleito={eleito === direita?.numero}
         />
       </div>
 
@@ -580,17 +595,69 @@ function CardPercentual({
   );
 }
 
+/**
+ * Selo de eleito.
+ *
+ * Ouro porque precisa ser inconfundível de longe e não pode ser a cor de
+ * nenhum dos dois candidatos -- um selo azul ou vermelho leria como mais um
+ * elemento do lado de alguém, e este é o único momento da noite em que o
+ * painel afirma um desfecho.
+ *
+ * ## Por que diz CÁLCULO
+ *
+ * Porque é cálculo nosso, e a regra da casa é que cálculo nunca se vista de
+ * dado oficial. O painel conclui que a aritmética fechou: a diferença já
+ * supera, com folga, todos os votos que ainda podem entrar. Quem proclama e
+ * diploma é a Justiça Eleitoral, e recurso, recontagem ou seção anulada são
+ * competência dela -- por isso o selo não escreve "eleito pelo TSE".
+ *
+ * Aparece uma vez e fica. A entrada é curta e sem repetição: num painel que
+ * se atualiza sozinho, algo pulsando o tempo todo vira ruído e deixa de
+ * marcar o instante em que a informação chegou.
+ */
+function SeloEleito({ aDireita }: { aDireita: boolean }) {
+  const { reduzido } = useMovimentoReduzido();
+  return (
+    <motion.div
+      initial={reduzido ? false : { opacity: 0, scale: 0.9, y: 4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: "easeOut" }}
+      className={`mt-2 flex ${aDireita ? "justify-end" : "justify-start"}`}
+    >
+      <div
+        title="Cálculo do painel: a diferença já supera todos os votos que ainda podem entrar. Não é proclamação — quem diploma é a Justiça Eleitoral."
+        className="flex items-center gap-2 rounded-[3px] px-3 py-1.5"
+        style={{
+          background: "linear-gradient(135deg, #ffe9a8 0%, #f3c22b 45%, #c9941f 100%)",
+          border: "1px solid #fff2c4",
+          boxShadow: "0 0 22px -2px rgba(243,194,43,.55)",
+        }}
+      >
+        <span className="font-mono text-[15px] font-bold leading-none tracking-[0.18em] text-black">
+          ELEITO
+        </span>
+        <span className="font-mono text-[9px] font-bold leading-none text-black/55">
+          CÁLCULO
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
 function Identidade({
   candidato,
   foto,
   lado,
   cinza = false,
+  eleito = false,
 }: {
   candidato: Candidato | undefined;
   foto?: string;
   lado: "esquerda" | "direita";
   /** Pleito nao publicado: foto dessaturada e sem cor de candidato. */
   cinza?: boolean;
+  /** Os votos que faltam ja nao alcancam este candidato. */
+  eleito?: boolean;
 }) {
   if (!candidato) return <div className="flex-1" />;
 
@@ -660,6 +727,7 @@ function Identidade({
           )}
         </p>
 
+        {eleito && <SeloEleito aDireita={aDireita} />}
       </div>
     </div>
   );
