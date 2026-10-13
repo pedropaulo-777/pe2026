@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
+import { Anton, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
 /**
@@ -29,19 +29,23 @@ const plexMono = IBM_Plex_Mono({
 });
 
 /**
- * Serifada, usada em um lugar só: o selo de eleito.
+ * Condensada pesada, usada em dois lugares: o selo ELEITO e a aba VENCEDOR.
  *
- * Serifa lê como documento — diploma, ata, proclamação —, que é exatamente o
- * registro do único momento em que o painel afirma um desfecho. Em caixa alta
- * ela também fica mais nítida que a monoespaçada, que é desenhada para
- * largura fixa em coluna de número e não para uma palavra solta sobre ouro.
+ * Haste grossa e contraforma mínima, com o espaçamento bem aberto. Apertada
+ * ela pareceria amassada; aberta, a palavra vira um bloco que se lê de longe,
+ * que é a distância de onde este painel é olhado.
  *
- * Do mesmo IBM Plex do resto: muda o registro, não a tipografia.
+ * Fica fora da família do resto de propósito. O IBM Plex sustenta a leitura
+ * contínua da noite inteira — números, rótulos, nomes — e tem acabamento
+ * neutro por isso mesmo. O desfecho é o único momento em que o painel afirma
+ * algo definitivo, e sai da voz corrente para dizê-lo.
+ *
+ * Só em caixa alta: é um desenho de titulagem e não tem minúsculas de verdade.
  */
-const plexSerif = IBM_Plex_Serif({
+const anton = Anton({
   subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--fonte-serif",
+  weight: ["400"],
+  variable: "--fonte-selo",
   display: "swap",
 });
 
@@ -68,7 +72,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable} ${plexSerif.variable}`}>
+    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable} ${anton.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEMA_INICIAL }} />
       </head>

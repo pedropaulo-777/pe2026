@@ -449,13 +449,11 @@ export function AbaDeLideranca({
         }}
       >
         {eleito ? (
-          // Serifada, como no selo: serifa le como documento, e este e o unico
-          // momento da noite em que o painel afirma um desfecho.
-          <span
-            className="fonte-serif text-[14px] leading-none"
-            style={{ color: OURO_TEXTO, fontWeight: 700, letterSpacing: "0.09em" }}
-          >
-            ELEITO
+          // VENCEDOR na aba, ELEITO no selo do card: a aba aponta uma METADE
+          // da corda, e "vencedor" e o que se diz de um lado que ganhou. O
+          // selo fica junto ao nome e a foto, onde o que se diz e da pessoa.
+          <span className="fonte-selo text-[14px] leading-none" style={{ color: OURO_TEXTO }}>
+            VENCEDOR
           </span>
         ) : (
           <span
@@ -697,10 +695,7 @@ function SeloEleito({ aDireita }: { aDireita: boolean }) {
           boxShadow: "0 0 22px -3px rgba(236,196,80,.5)",
         }}
       >
-        <span
-          className="fonte-serif text-[19px] leading-none text-[#231803]"
-          style={{ fontWeight: 700, letterSpacing: "0.07em" }}
-        >
+        <span className="fonte-selo text-[19px] leading-none text-[#231803]">
           ELEITO
         </span>
         <span className="font-mono text-[9px] font-bold leading-none text-[#231803]/60">

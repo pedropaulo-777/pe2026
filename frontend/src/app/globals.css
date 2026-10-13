@@ -61,10 +61,20 @@ pre {
   font-family: var(--fonte-mono), ui-monospace, monospace !important;
 }
 
-/* Serifada do projeto. Usada so no selo de eleito; ver `layout.tsx`. */
-.fonte-serif {
-  font-family: var(--fonte-serif), Georgia, "Times New Roman", serif !important;
+/*
+ * Condensada do desfecho: selo ELEITO e aba VENCEDOR. Ver `layout.tsx`.
+ *
+ * O `!important` repete o padrao da regra de `.font-mono` logo abaixo, que
+ * existe porque o Tailwind ja aplica uma pilha de fontes nos utilitarios.
+ */
+.fonte-selo {
+  font-family: var(--fonte-selo), "Arial Narrow", sans-serif !important;
   font-feature-settings: normal;
+  /* Espacamento aberto, e a compensacao a direita.
+     O CSS acrescenta o espaco DEPOIS do ultimo caractere tambem, o que
+     empurraria a palavra para a esquerda dentro de um bloco centrado. */
+  letter-spacing: 0.2em;
+  margin-right: -0.2em;
 }
 
 /*
