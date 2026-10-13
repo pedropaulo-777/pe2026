@@ -22,6 +22,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import time
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -325,9 +326,14 @@ def main() -> None:
     parser.add_argument("--porta", type=int, default=8099)
     parser.add_argument(
         "--resultado",
+        # Cai na variavel de ambiente quando a opcao nao vem na linha de
+        # comando: na VM o ensaio roda por systemd, e assim trocar o cenario
+        # e editar um arquivo de ambiente em vez da unidade.
+        default=os.environ.get("ENSAIO_RESULTADO") or None,
         help=(
             "2o turno sintetico terminando no percentual dado, "
-            "ex.: 22=63. Sem isto o ensaio repete o 1o turno real."
+            "ex.: 22=63. Tambem lido de ENSAIO_RESULTADO. "
+            "Sem isto o ensaio repete o 1o turno real."
         ),
     )
     args = parser.parse_args()
