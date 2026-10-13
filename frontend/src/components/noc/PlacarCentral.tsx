@@ -86,15 +86,24 @@ export function PlacarCentral({
 
   // ── Eleito ───────────────────────────────────────────────────────────
   //
-  // Só no 2º turno. A conta do backend diz "os votos que faltam já não
-  // alcançam quem está na frente" -- no 2º turno isso é a eleição, porque só
-  // há dois nomes. No 1º, a mesma conta só garante o primeiro lugar, e
-  // primeiro lugar pode ir para segundo turno: escrever "eleito" ali seria
-  // afirmar o que o número não sustenta.
+  // A conta do backend diz "os votos que faltam já não alcançam quem está na
+  // frente". Isso vira ELEIÇÃO quando há exatamente dois nomes na disputa:
+  // sendo dois, quem é inalcançável termina com mais da metade dos votos
+  // válidos, e não há segundo turno para onde ir.
+  //
+  // A trava é o número de candidatos, e não `turno === 2`, por duas razões. A
+  // primeira é que ela é a condição verdadeira: o que impede a conclusão no
+  // 1º turno não é o rótulo do turno, é a existência de um terceiro que pode
+  // levar o primeiro colocado a um segundo turno. A segunda é prática: o
+  // ensaio roda sobre os payloads da eleição do 1º turno e nunca teria
+  // `turno === 2`, então a trava por turno deixaria o selo sem como ser
+  // exercitado justamente onde ele precisa ser visto antes do dia.
   //
   // `aguardando` exclui o pleito não publicado, onde tudo está em zero.
   const eleito =
-    !aguardando && dados.turno === 2 ? dados.derivado.vencedor_definido : null;
+    !aguardando && dados.candidatos.length === 2
+      ? dados.derivado.vencedor_definido
+      : null;
 
   // ── Bloco: quem recebeu mais votos desde a leitura anterior ──────────
   //
