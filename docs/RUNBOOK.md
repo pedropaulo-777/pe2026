@@ -86,12 +86,13 @@ antes em outra máquina com o mesmo commit e confirmar que passa.
 
 ## 1. Até D-7 (até 18/10)
 
-- [x] **IP fixo da VM** — feito em 08/10/2026: `192.168.15.110`. Ver §1.1.
-      Falta confirmar que sobrevive a um reboot e reservar o endereco no
-      roteador (ver §1.1, "Pendencias").
-- [ ] **Espaço em disco.** Hoje: 12 GB livres de 19 GB. A estimativa para a
-      noite é abaixo de 1 GB de bruto, mas o LVM tem espaço não alocado:
-      `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`
+- [x] **IP fixo da VM** — `192.168.15.110`, confirmado apos reboot em
+      13/10/2026. Falta reservar o endereco no roteador (ver §1.1).
+- [x] **Espaço em disco** — LVM estendido. 37 GB no total, 24 GB livres em
+      13/10. A estimativa para a noite é abaixo de 1 GB de bruto.
+- [ ] **Limpar `var/ensaio`**, que ocupa 1,8 GB em 13/10. São dados
+      sintéticos do ensaio; não têm valor depois dele e não devem conviver
+      com o bruto oficial no mesmo disco na noite da apuração.
 - [ ] **Backup fora da VM.** Dump periódico do PostgreSQL e cópia de
       `/home/pp/pe2026/var/raw` para outra máquina. A VM é ponto único de falha.
 - [ ] **Pré-registro da metodologia estatística** commitado e datado, se a
@@ -100,9 +101,15 @@ antes em outra máquina com o mesmo commit e confirmar que passa.
 
 ### 1.1 IP fixo da VM — feito em 08/10/2026
 
-**Estado atual:** `192.168.15.110/24`, gateway `192.168.15.1`, interface
-`eth0`, MAC `00:15:5d:58:04:02`, renderer `systemd-networkd`. A VM esta em
-**switch externo na LAN**, acessivel de outros aparelhos.
+**Estado atual:** `192.168.15.110/24`, gateway `192.168.15.1`, DNS
+`192.168.15.1`, interface `eth0`, MAC `00:15:5d:58:04:02`, renderer
+`systemd-networkd`. A VM esta em **switch externo na LAN**, acessivel de
+outros aparelhos.
+
+**Em 11/10 a VM saiu da rede de casa** e o `01-painel.yaml` foi trocado para
+DHCP para funcionar na rede 2.x; ao voltar, em 13/10, ela subiu em
+`192.168.15.8` por DHCP ate o arquivo estatico ser reescrito. O bloqueio do
+cloud-init sobreviveu a excursao inteira — so o netplan precisou voltar.
 
 O endereco vinha do DHCP e trocou quatro vezes: `172.25.97.56` →
 `172.24.159.195` → `192.168.15.10` → `192.168.15.9`.
@@ -138,9 +145,9 @@ foi consumido. `/root/painel-ip-verificar.sh` fica no disco, inerte.
 
 #### Pendencias
 
-- [ ] **Confirmar que sobrevive ao reboot.** E o unico teste que prova o
-      bloqueio do cloud-init. `sudo reboot`, e depois conferir que
-      `ip -4 route show default` diz `proto static`.
+- [x] **Sobrevive ao reboot** — confirmado em 13/10/2026: a VM reiniciou as
+      17:56 e `ip -4 route show default` continua dizendo `proto static`. E o
+      teste que prova o bloqueio do cloud-init.
 - [ ] **Reservar `.110` no roteador**, por MAC, ou tirar o endereco do pool de
       DHCP. Se `.110` estiver dentro do pool, um dia o roteador arrenda esse
       endereco para outro aparelho e da conflito de IP — justamente na noite
@@ -148,6 +155,10 @@ foi consumido. `/root/painel-ip-verificar.sh` fica no disco, inerte.
 - [ ] **`~/.ssh/config` do Windows** tem `Host kali` em `192.168.15.9`,
       endereco que a VM do painel ocupou por um tempo e que disparou aviso de
       host key trocada. Conferir se o `kali` ainda e esse.
+
+O mesmo arquivo tem `Host pe2026-vm`, que e por onde o deploy empurra o
+codigo. **Quando o endereco da VM mudar, e so ali que se mexe** — ver a secao
+de deploy no topo.
 
 
 ## 2. Ensaio geral — até D-3 (até 22/10)
