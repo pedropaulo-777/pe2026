@@ -61,6 +61,12 @@ pre {
   font-family: var(--fonte-mono), ui-monospace, monospace !important;
 }
 
+/* Serifada do projeto. Usada so no selo de eleito; ver `layout.tsx`. */
+.fonte-serif {
+  font-family: var(--fonte-serif), Georgia, "Times New Roman", serif !important;
+  font-feature-settings: normal;
+}
+
 /*
  * Disciplina de tracking do Carbon: numero grande fecha, rotulo pequeno em
  * caixa alta abre. Sem isso, display grande parece espacado demais e caixa

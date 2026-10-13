@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
 import "./globals.css";
 
 /**
@@ -28,6 +28,23 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+/**
+ * Serifada, usada em um lugar só: o selo de eleito.
+ *
+ * Serifa lê como documento — diploma, ata, proclamação —, que é exatamente o
+ * registro do único momento em que o painel afirma um desfecho. Em caixa alta
+ * ela também fica mais nítida que a monoespaçada, que é desenhada para
+ * largura fixa em coluna de número e não para uma palavra solta sobre ouro.
+ *
+ * Do mesmo IBM Plex do resto: muda o registro, não a tipografia.
+ */
+const plexSerif = IBM_Plex_Serif({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--fonte-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Painel Eleitoral",
   description:
@@ -51,7 +68,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable}`}>
+    <html lang="pt-BR" className={`${plexSans.variable} ${plexMono.variable} ${plexSerif.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEMA_INICIAL }} />
       </head>

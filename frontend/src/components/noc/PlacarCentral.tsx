@@ -635,17 +635,26 @@ function SeloEleito({ aDireita }: { aDireita: boolean }) {
     >
       <div
         title="Cálculo do painel: a diferença já supera todos os votos que ainda podem entrar. Não é proclamação — quem diploma é a Justiça Eleitoral."
-        className="flex items-center gap-2 rounded-[3px] px-3 py-1.5"
+        className="flex items-center gap-2.5 rounded-[3px] px-3.5 py-1.5"
         style={{
-          background: "linear-gradient(135deg, #ffe9a8 0%, #f3c22b 45%, #c9941f 100%)",
-          border: "1px solid #fff2c4",
-          boxShadow: "0 0 22px -2px rgba(243,194,43,.55)",
+          // Ouro mais claro e menos contrastado de ponta a ponta do que o
+          // primeiro desenho: com o gradiente indo até um tom escuro, a
+          // palavra perdia contraste na metade final e era isso que a deixava
+          // sem nitidez. Aqui o fundo varia pouco, e a letra se sustenta
+          // inteira.
+          background:
+            "linear-gradient(135deg, #f8e3a0 0%, #eecb62 50%, #ddb04a 100%)",
+          border: "1px solid #fff4cd",
+          boxShadow: "0 0 22px -3px rgba(236,196,80,.5)",
         }}
       >
-        <span className="font-mono text-[15px] font-bold leading-none tracking-[0.18em] text-black">
+        <span
+          className="fonte-serif text-[19px] leading-none text-[#231803]"
+          style={{ fontWeight: 700, letterSpacing: "0.07em" }}
+        >
           ELEITO
         </span>
-        <span className="font-mono text-[9px] font-bold leading-none text-black/55">
+        <span className="font-mono text-[9px] font-bold leading-none text-[#231803]/60">
           CÁLCULO
         </span>
       </div>
