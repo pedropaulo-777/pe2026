@@ -38,7 +38,30 @@ export function ladosDoCabo(dados: ResultadoAbrangencia) {
   const vE = esquerda?.votos ?? 0;
   const vD = direita?.votos ?? 0;
   const soma = vE + vD;
-  return { esquerda, direita, vE, vD, divisor: soma > 0 ? (vE / soma) * 100 : 50 };
+
+  // Eleito: calculado AQUI porque a aba, o fundo e o placar precisam da mesma
+  // leitura, e todos recebem este objeto. Em tres lugares separados, eles
+  // poderiam discordar sobre um ponto em que discordar e inaceitavel.
+  //
+  // A conta do backend diz que os votos que faltam ja nao alcancam quem esta
+  // na frente. Isso vira ELEICAO quando ha exatamente dois nomes: sendo dois,
+  // o inalcancavel termina com mais da metade dos validos e nao ha segundo
+  // turno para onde ir. A trava e o numero de candidatos, e nao `turno === 2`,
+  // porque o que impede concluir no 1o turno nao e o rotulo -- e a existencia
+  // de um terceiro que pode levar o primeiro colocado a um segundo turno.
+  const eleito =
+    dados.candidatos.length === 2 && soma > 0
+      ? dados.derivado.vencedor_definido
+      : null;
+
+  return {
+    esquerda,
+    direita,
+    vE,
+    vD,
+    divisor: soma > 0 ? (vE / soma) * 100 : 50,
+    eleito,
+  };
 }
 
 /**
@@ -79,31 +102,16 @@ export function PlacarCentral({
       .catch(() => undefined);
   }, []);
 
-  const { esquerda, direita, vE, vD, divisor } = ladosDoCabo(dados);
+  const { esquerda, direita, vE, vD, divisor, eleito: eleitoBruto } =
+    ladosDoCabo(dados);
 
   const corE = corCandidato(esquerda?.numero);
   const corD = corCandidato(direita?.numero);
 
-  // ── Eleito ───────────────────────────────────────────────────────────
-  //
-  // A conta do backend diz "os votos que faltam já não alcançam quem está na
-  // frente". Isso vira ELEIÇÃO quando há exatamente dois nomes na disputa:
-  // sendo dois, quem é inalcançável termina com mais da metade dos votos
-  // válidos, e não há segundo turno para onde ir.
-  //
-  // A trava é o número de candidatos, e não `turno === 2`, por duas razões. A
-  // primeira é que ela é a condição verdadeira: o que impede a conclusão no
-  // 1º turno não é o rótulo do turno, é a existência de um terceiro que pode
-  // levar o primeiro colocado a um segundo turno. A segunda é prática: o
-  // ensaio roda sobre os payloads da eleição do 1º turno e nunca teria
-  // `turno === 2`, então a trava por turno deixaria o selo sem como ser
-  // exercitado justamente onde ele precisa ser visto antes do dia.
-  //
-  // `aguardando` exclui o pleito não publicado, onde tudo está em zero.
-  const eleito =
-    !aguardando && dados.candidatos.length === 2
-      ? dados.derivado.vencedor_definido
-      : null;
+  // `aguardando` exclui o pleito não publicado, onde tudo está em zero; o
+  // resto da regra vive em `ladosDoCabo`, para a aba, o fundo e o selo nunca
+  // discordarem.
+  const eleito = aguardando ? null : eleitoBruto;
 
   // ── Bloco: quem recebeu mais votos desde a leitura anterior ──────────
   //
@@ -328,6 +336,19 @@ const VERDE_ABA = "#2ee57a";
 const VERDE_ABA_BORDA = "#009739";
 
 /**
+ * Ouro: o estado terminal.
+ *
+ * Verde e o sinal corrente da interface -- liderança, saúde, coleta em dia --,
+ * e lideranca e uma leitura que muda a noite toda. Quando a aritmetica fecha,
+ * a leitura deixa de ser provisoria, e a cor muda junto para marcar que aquilo
+ * nao volta atras. Ouro tambem nao e a cor de nenhum dos dois candidatos, o
+ * que impede o desfecho de parecer mais um elemento do lado de alguem.
+ */
+const OURO_ABA = "#eecb62";
+const OURO_ABA_BORDA = "#c9941f";
+const OURO_TEXTO = "#231803";
+
+/**
  * Fundo verde do painel de apuração, do lado de quem está à frente.
  *
  * Vai no painel inteiro, cabeçalho incluído: é por isso que mora aqui e não
@@ -341,16 +362,22 @@ const VERDE_ABA_BORDA = "#009739";
  * Mesmo verde da aba e do card, pela mesma razão: sinal da interface, não cor
  * de candidato. Empate não recebe fundo — não há lado a marcar.
  */
-export function FundoDoLider({ divisor, vE, vD }: ReturnType<typeof ladosDoCabo>) {
+export function FundoDoLider({
+  divisor,
+  vE,
+  vD,
+  eleito,
+}: ReturnType<typeof ladosDoCabo>) {
   if (vE === vD) return null;
   const lideraEsquerda = vE > vD;
+  const tom = eleito ? OURO_ABA : VERDE_ABA;
 
   return (
     <motion.div
       className="absolute inset-y-0"
       style={{
         [lideraEsquerda ? "left" : "right"]: 0,
-        background: `linear-gradient(${lideraEsquerda ? 90 : 270}deg, ${VERDE_ABA}3d 0%, ${VERDE_ABA}17 50%, transparent 92%)`,
+        background: `linear-gradient(${lideraEsquerda ? 90 : 270}deg, ${tom}3d 0%, ${tom}17 50%, transparent 92%)`,
       }}
       animate={{ width: `${lideraEsquerda ? divisor : 100 - divisor}%` }}
       transition={{ type: "spring", stiffness: 55, damping: 18 }}
@@ -380,6 +407,7 @@ export function AbaDeLideranca({
   divisor,
   vE,
   vD,
+  eleito,
 }: ReturnType<typeof ladosDoCabo>) {
   if (vE === 0 && vD === 0) return null;
 
@@ -392,8 +420,11 @@ export function AbaDeLideranca({
       ? divisor / 2
       : divisor + (100 - divisor) / 2;
 
-  const fundo = empate ? "#111" : VERDE_ABA;
-  const borda = empate ? "#555" : VERDE_ABA_BORDA;
+  // A mesma aba muda de palavra e de cor em vez de uma segunda peca aparecer
+  // do lado: a pergunta que ela responde continua sendo "de quem e este lado",
+  // e a resposta so ficou definitiva.
+  const fundo = empate ? "#111" : eleito ? OURO_ABA : VERDE_ABA;
+  const borda = empate ? "#555" : eleito ? OURO_ABA_BORDA : VERDE_ABA_BORDA;
 
   return (
     // Por fora da barra: o corpo da aba fica acima da borda superior e só a
@@ -407,15 +438,33 @@ export function AbaDeLideranca({
       aria-hidden
     >
       <div
-        className="flex items-center justify-center rounded-md px-[13px] py-[3.5px] shadow-[0_3px_14px_rgba(0,0,0,.85)]"
-        style={{ background: fundo, border: `1px solid ${borda}` }}
+        className="flex items-center justify-center rounded-md shadow-[0_3px_14px_rgba(0,0,0,.85)]"
+        style={{
+          background: fundo,
+          border: `1px solid ${borda}`,
+          padding: eleito ? "5px 18px" : "3.5px 13px",
+          boxShadow: eleito
+            ? "0 3px 14px rgba(0,0,0,.85), 0 0 26px -4px rgba(236,196,80,.65)"
+            : undefined,
+        }}
       >
-        <span
-          className="font-mono text-[11px] font-bold leading-none tracking-[0.16em]"
-          style={{ color: empate ? "#d8ecf5" : "#04140a" }}
-        >
-          {empate ? "EMPATE" : "À FRENTE"}
-        </span>
+        {eleito ? (
+          // Serifada, como no selo: serifa le como documento, e este e o unico
+          // momento da noite em que o painel afirma um desfecho.
+          <span
+            className="fonte-serif text-[14px] leading-none"
+            style={{ color: OURO_TEXTO, fontWeight: 700, letterSpacing: "0.09em" }}
+          >
+            ELEITO
+          </span>
+        ) : (
+          <span
+            className="font-mono text-[11px] font-bold leading-none tracking-[0.16em]"
+            style={{ color: empate ? "#d8ecf5" : "#04140a" }}
+          >
+            {empate ? "EMPATE" : "À FRENTE"}
+          </span>
+        )}
       </div>
 
       {/* Ponta que encosta na barra: liga a aba ao lado que ela aponta. Sem
