@@ -494,14 +494,21 @@ function DetalheDoEstado({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            {/* Corpo conforme o nome: "Acre" e "Rio Grande do Norte" dividem
+            {/* Caixa alta pelo CSS, e nao por `toUpperCase()`: o dado segue
+                com a grafia correta, e so a apresentacao muda. Importa para
+                "Espirito Santo" e "Para", cujos acentos a caixa alta
+                dispensaria se a troca fosse no texto.
+
+                Corpo conforme o nome: "Acre" e "Rio Grande do Norte" dividem
                 a mesma faixa estreita. Tamanho fixo ou truncava o nome longo,
-                ou desperdicava a faixa com o curto. */}
+                ou desperdicava a faixa com o curto. Os limites sao menores do
+                que pareceria necessario porque maiuscula e cerca de 15% mais
+                larga que minuscula no mesmo corpo. */}
             <p
-              className="font-bold leading-[1.08] text-[var(--amarelo)]"
+              className="font-bold uppercase leading-[1.08] text-[var(--amarelo)]"
               style={{
-                fontSize:
-                  nome.length <= 9 ? 23 : nome.length <= 14 ? 19 : 16,
+                fontSize: nome.length <= 9 ? 21 : nome.length <= 14 ? 17 : 14,
+                letterSpacing: "0.015em",
               }}
             >
               {nome}
