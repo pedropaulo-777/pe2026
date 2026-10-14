@@ -214,6 +214,46 @@ prova de que o cenário no ar é o que se pediu.
 Isto é dado sintético e só existe sob o perfil de ensaio. Não é projeção, não
 tem modelo por trás e nunca deve ser apresentado como apuração.
 
+#### Na VM, onde o ensaio roda por systemd
+
+A unidade `painel-ensaio-server` lê a variável `ENSAIO_RESULTADO`, então o
+cenário se troca num arquivo de *drop-in*, sem editar a unidade. Como root:
+
+```bash
+mkdir -p /etc/systemd/system/painel-ensaio-server.service.d
+printf '[Service]
+Environment=ENSAIO_RESULTADO=22=63.27
+' > /etc/systemd/system/painel-ensaio-server.service.d/resultado.conf
+systemctl daemon-reload && systemctl restart painel-ensaio-server
+```
+
+Para **voltar ao 1º turno real**, apagar o arquivo e recarregar:
+
+```bash
+rm -f /etc/systemd/system/painel-ensaio-server.service.d/resultado.conf
+systemctl daemon-reload && systemctl restart painel-ensaio-server
+```
+
+Conferir o que ficou valendo, sem depender de memória:
+
+```bash
+tr ' ' '
+' < /proc/$(pgrep -f tools/ensaio_serve[r])/environ | grep ENSAIO
+curl -s http://127.0.0.1:8001/oficial/nacional | head -c 400
+```
+
+**Trocar de cenário pede limpar o schema** (§2.1) antes de subir de novo.
+Sem isso o gráfico de evolução emenda um cenário no outro e mostra um degrau
+que não aconteceu.
+
+#### Consequência para o selo de ELEITO
+
+O selo e a aba `VENCEDOR` só aparecem quando há **exatamente dois
+candidatos** — sendo dois, quem é inalcançável termina com mais da metade dos
+válidos. O ensaio do 1º turno real tem doze, então **o selo não aparece nele**.
+Para exercitar o desfecho antes do dia 25, é preciso rodar com
+`ENSAIO_RESULTADO`, que reduz o cenário a dois nomes.
+
 ### 2.3 Subir o collector do ensaio
 
 ```bash
