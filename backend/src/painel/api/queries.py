@@ -49,14 +49,30 @@ def _candidatos(session: Session, snapshot_id: int) -> list[CandidateResult]:
 
 def _vencedor_definido(
     primeiro: CandidateResult,
-    segundo: CandidateResult,
     restantes: int | None,
+    votos_validos: int,
 ) -> str | None:
-    """Os votos que faltam ainda podem mudar quem esta na frente?
+    """Ja esta garantida a MAIORIA ABSOLUTA dos votos validos?
 
-    Regra: **diferenca maior que todos os votos que ainda podem entrar.** No
-    pior caso concebivel cada um deles vai para o segundo colocado; se mesmo
-    assim ele nao alcanca, a disputa acabou.
+    Regra: `votos do lider x 2 > votos validos ao final`. Eleger-se exige mais
+    da metade dos validos, e o pior caso concebivel e todos os votos que ainda
+    faltam serem validos e irem para outra pessoa.
+
+    ## Por que nao basta liderar de forma inalcancavel
+
+    Era a regra anterior, e ela confundia duas coisas. Ficar inalcancavel pelo
+    segundo colocado garante o PRIMEIRO LUGAR; garante o cargo so quando ha
+    apenas dois nomes. No 1o turno de 2026, o lider chegou a 99,78% apurado com
+    47,03% dos validos e diferenca de 2,2 milhoes sobre o segundo -- primeiro
+    lugar matematicamente garantido, e ainda assim segundo turno.
+
+    A versao anterior respondia "22" nesse caso. So nao apareceu na tela
+    porque o frontend tinha um atalho que exigia exatamente dois candidatos --
+    e atalho na apresentacao nao conserta regra errada no calculo, so esconde.
+
+    Esta formula dispensa o atalho e vale nos dois turnos: havendo dois nomes,
+    quem termina na frente tem mais da metade por construcao, entao a mesma
+    conta decide.
 
     Nao e projecao e nao usa tendencia: nada aqui supoe PARA QUEM os votos
     restantes irao. E aritmetica sobre o que o TSE ja publicou.
@@ -81,13 +97,12 @@ def _vencedor_definido(
     anulada sao da competencia dela. Por isso a conclusao sai sob o rotulo de
     calculo, nunca sob o de dado oficial.
     """
-    diferenca = primeiro.votos - segundo.votos
-    if diferenca <= 0:
+    if primeiro.votos <= 0:
         return None
-    if restantes is None:
-        # Sem secao pendente nao ha o que entrar: quem esta na frente venceu.
-        return primeiro.numero
-    return primeiro.numero if diferenca > restantes else None
+    # `restantes is None` significa nada pendente: os validos ao final sao os
+    # de agora.
+    validos_ao_final = votos_validos + (restantes or 0)
+    return primeiro.numero if primeiro.votos * 2 > validos_ao_final else None
 
 
 def _derivar(
@@ -116,11 +131,16 @@ def _derivar(
         )
 
     if len(candidatos) < 2:
+        # Sem segundo colocado nao ha diferenca a calcular, mas a maioria
+        # absoluta continua definida -- e e ela que decide.
         return schemas.Derivado(
             diferenca_absoluta=None,
             diferenca_percentual=None,
             votos_restantes_estimados=None,
             lider_numero=candidatos[0].numero,
+            vencedor_definido=_vencedor_definido(
+                candidatos[0], None, votos_validos
+            ),
         )
 
     primeiro, segundo = candidatos[0], candidatos[1]
@@ -134,7 +154,7 @@ def _derivar(
         diferenca_percentual=Decimal(primeiro.percentual) - Decimal(segundo.percentual),
         votos_restantes_estimados=restantes,
         lider_numero=primeiro.numero,
-        vencedor_definido=_vencedor_definido(primeiro, segundo, restantes),
+        vencedor_definido=_vencedor_definido(primeiro, restantes, votos_validos),
     )
 
 

@@ -39,20 +39,20 @@ export function ladosDoCabo(dados: ResultadoAbrangencia) {
   const vD = direita?.votos ?? 0;
   const soma = vE + vD;
 
-  // Eleito: calculado AQUI porque a aba, o fundo e o placar precisam da mesma
+  // Eleito: lido AQUI porque a aba, o fundo e o placar precisam da mesma
   // leitura, e todos recebem este objeto. Em tres lugares separados, eles
   // poderiam discordar sobre um ponto em que discordar e inaceitavel.
   //
-  // A conta do backend diz que os votos que faltam ja nao alcancam quem esta
-  // na frente. Isso vira ELEICAO quando ha exatamente dois nomes: sendo dois,
-  // o inalcancavel termina com mais da metade dos validos e nao ha segundo
-  // turno para onde ir. A trava e o numero de candidatos, e nao `turno === 2`,
-  // porque o que impede concluir no 1o turno nao e o rotulo -- e a existencia
-  // de um terceiro que pode levar o primeiro colocado a um segundo turno.
-  const eleito =
-    dados.candidatos.length === 2 && soma > 0
-      ? dados.derivado.vencedor_definido
-      : null;
+  // Sem trava por numero de candidatos. Havia uma, exigindo exatamente dois
+  // nomes, e ela existia para compensar uma regra errada no backend: a conta
+  // de la respondia "quem esta na frente e inalcancavel", que garante o
+  // PRIMEIRO LUGAR e nao o cargo. O atalho escondia o erro em vez de
+  // corrigi-lo -- e so escondia na tela, enquanto a API seguia afirmando.
+  //
+  // Hoje o backend responde a pergunta certa: maioria absoluta dos votos
+  // validos ja garantida. Isso vale nos dois turnos, e a apresentacao nao
+  // precisa saber de regra eleitoral nenhuma.
+  const eleito = soma > 0 ? dados.derivado.vencedor_definido : null;
 
   return {
     esquerda,

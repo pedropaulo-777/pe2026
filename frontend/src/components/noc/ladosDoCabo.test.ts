@@ -74,13 +74,26 @@ describe("ladosDoCabo · eleito", () => {
     expect(r.eleito).toBeNull();
   });
 
-  it("não conclui com três candidatos, mesmo com vencedor definido", () => {
-    // Liderança inalcançável no 1º turno garante o primeiro lugar, não a
-    // eleição: primeiro lugar pode ir para segundo turno.
+  it("repassa o vencedor também com três candidatos", () => {
+    // A regra eleitoral mora no backend, que responde "maioria absoluta dos
+    // válidos já garantida" — e isso elege no 1º turno também. A apresentação
+    // não reimplementa a regra; havia um atalho aqui exigindo dois nomes, e
+    // ele escondia na tela um erro que a API continuava afirmando.
+    const r = ladosDoCabo(
+      resultado({
+        candidatos: [candidato("22", 600), candidato("13", 250), candidato("70", 150)],
+        vencedor_definido: "22",
+      }),
+    );
+    expect(r.eleito).toBe("22");
+  });
+
+  it("não conclui quando o backend não concluiu, com três candidatos", () => {
+    // O caso do 1º turno real: líder inalcançável, sem maioria absoluta.
     const r = ladosDoCabo(
       resultado({
         candidatos: [candidato("22", 450), candidato("13", 300), candidato("70", 250)],
-        vencedor_definido: "22",
+        vencedor_definido: null,
       }),
     );
     expect(r.eleito).toBeNull();
