@@ -397,6 +397,59 @@ Quando a divulgação começar: `{'changed': N}` e `snapshot NN criado`.
 
 ---
 
+## Conferir os números (camada de análise)
+
+Comando de leitura; não escreve nada e pode rodar durante a apuração.
+
+```bash
+cd /home/pp/pe2026/backend
+./.venv/bin/python tools/analisar.py --payloads /home/pp/pe2026/var/raw/oficial/6257 --so-problemas
+```
+
+Troque `6257` pelo código do 2º turno quando ele existir. Sem
+`--so-problemas` ele lista também o que conferiu, o que é útil para ver o
+conjunto completo de verificações uma vez.
+
+| opção | para quê |
+| --- | --- |
+| `--so-problemas` | omite o que passou |
+| `--uf sp` | restringe a uma abrangência (`br` para o nacional) |
+| `--benford` | inclui a análise de dígitos |
+
+Sai com código **1** quando há conferência `GRAVE`, então encadeia:
+
+```bash
+./.venv/bin/python tools/analisar.py --payloads ... --so-problemas || echo "CONFERIR"
+```
+
+### O que cada severidade significa
+
+- **GRAVE** — identidade aritmética quebrada. Não há causa benigna conhecida:
+  ou a origem publicou número inconsistente, ou o nosso parser errou. Conferir
+  o payload bruto antes de qualquer outra coisa.
+- **ATENÇÃO** — divergência dentro do que a origem produz legitimamente:
+  arredondamento publicado, ou abrangências geradas em instantes diferentes.
+- **OK** — conferido e fechado.
+
+**A soma das UFs contra o nacional diverge o tempo todo durante a apuração, e
+isso é normal.** O TSE não publica instantâneo atômico do país: cada arquivo
+de abrangência é gerado no seu próprio momento. Só vira `GRAVE` quando a
+diferença passa de 2%, ou em `secoes_totais`, que não muda durante a noite.
+
+### Benford
+
+`--benford` roda o teste de primeiro e segundo dígito. **Leia a ressalva antes
+de usar o resultado para qualquer coisa:** em contagem de votos o teste acusa
+desvio em eleição limpa. Rodando contra o 1º turno real de 2026 — resultado
+oficial, sem nada de errado — ele devolve `ATENÇÃO` no primeiro dígito e
+`DESVIO_ESTATÍSTICO` no segundo.
+
+O módulo se recusa a classificar quando o conjunto não satisfaz as premissas
+(mínimo de 300 observações, ao menos 3 ordens de grandeza com peso), e devolve
+`NÃO_APLICÁVEL`. Com as 27 UFs, é o que acontece.
+
+**Nunca apresentar saída de Benford como indício de irregularidade.**
+
 ## 5. Durante a apuração
 
 A cada 15–20 minutos:
