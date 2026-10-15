@@ -32,7 +32,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 
 from painel.ensaio.cenario import avanco_da_uf, expoente_do_candidato
 from painel.ensaio.progressao import FLAG_ENSAIO, pct_tse, progredir
-from painel.ensaio.resultado import ResultadoAlvo, aplicar
+from painel.ensaio.resultado import ResultadoAlvo, alvo_natural, aplicar
 
 AMBIENTE = "ensaio2026"
 
@@ -41,10 +41,18 @@ app = FastAPI(title="Ensaio - divulgacao simulada", docs_url=None, redoc_url=Non
 _estado: dict = {"finais": {}, "config": {}, "inicio": 0.0, "duracao": 3600.0}
 
 
+#: Valores de `--resultado` que DESLIGAM a transformacao.
+#:
+#: Sem isto nao haveria como pedir o 1o turno cru, ja que a ausencia da opcao
+#: passou a significar "2o turno natural".
+PRIMEIRO_TURNO = {"primeiro-turno", "1t", "original"}
+
+
 def carregar(
     payloads: Path,
     config: Path,
     alvo: ResultadoAlvo | None = None,
+    primeiro_turno: bool = False,
 ) -> None:
     """Indexa os payloads finais por abrangencia e tipo."""
     finais: dict[tuple[str, str], dict] = {}
@@ -61,7 +69,18 @@ def carregar(
     bruto = json.loads(config.read_text(encoding="utf-8"))
     bruto["f"] = FLAG_ENSAIO
 
-    if alvo is not None:
+    # O ensaio existe para ensaiar o 2o TURNO: e o pleito que ainda vai
+    # acontecer, e o unico cujo comportamento ninguem viu. Por isso o padrao
+    # transforma o cenario em dois candidatos, e replicar o 1o turno cru
+    # passou a ser o caso excepcional, pedido explicitamente.
+    #
+    # Sem alvo escolhido, o alvo sai do proprio dado: a disputa entre os dois
+    # primeiros colocados, na forca que tiveram. Nenhum numero inventado, e
+    # um placar apertado -- que e o caso dificil de ensaiar.
+    if not primeiro_turno:
+        if alvo is None:
+            alvo = alvo_natural(finais)
+            print(f"cenario de 2o turno derivado do proprio 1o turno")
         # Antes de qualquer outra coisa derivar dos finais: porte, curvas e
         # progressao leem este dicionario, e todos devem ver o cenario ja
         # transformado.
@@ -331,16 +350,27 @@ def main() -> None:
         # e editar um arquivo de ambiente em vez da unidade.
         default=os.environ.get("ENSAIO_RESULTADO") or None,
         help=(
-            "2o turno sintetico terminando no percentual dado, "
-            "ex.: 22=63. Tambem lido de ENSAIO_RESULTADO. "
-            "Sem isto o ensaio repete o 1o turno real."
+            "2o turno sintetico terminando no percentual dado, ex.: 22=63. "
+            "Tambem lido de ENSAIO_RESULTADO. Sem isto, o 2o turno e derivado "
+            "da disputa entre os dois primeiros do 1o turno. Use "
+            "'primeiro-turno' para replicar o 1o turno cru, com todos os "
+            "candidatos."
         ),
     )
     args = parser.parse_args()
 
     _estado["duracao"] = args.duracao
-    alvo = ResultadoAlvo.de_texto(args.resultado) if args.resultado else None
-    carregar(args.payloads.expanduser(), args.config.expanduser(), alvo)
+    pedido = (args.resultado or "").strip().lower()
+    primeiro_turno = pedido in PRIMEIRO_TURNO
+    alvo = (
+        None if (primeiro_turno or not pedido) else ResultadoAlvo.de_texto(args.resultado)
+    )
+    carregar(
+        args.payloads.expanduser(),
+        args.config.expanduser(),
+        alvo,
+        primeiro_turno=primeiro_turno,
+    )
     ciclo, fracao = fase_atual()
     print(f"ciclo de 0 a 100% em {args.duracao:.0f}s, reiniciando em seguida")
     print(f"entrando no ciclo {ciclo} em {fracao:.2%} ({instante_simulado():%d/%m %H:%M})")

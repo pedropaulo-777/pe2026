@@ -3,7 +3,8 @@
 # Troca o cenario do ensaio e reinicia do zero. Precisa de root.
 #
 #   ensaio_cenario.sh 22=63.27   -> 2o turno sintetico com o 22 em 63,27%
-#   ensaio_cenario.sh original   -> volta ao 1o turno real, com 12 candidatos
+#   ensaio_cenario.sh primeiro-turno -> replica o 1o turno cru, 12 candidatos
+#   ensaio_cenario.sh natural    -> 2o turno derivado do 1o (padrao)
 #   ensaio_cenario.sh --ver      -> so mostra o que esta valendo agora
 #
 # Por que existe: na VM o ensaio roda por systemd, e trocar de cenario exigia
@@ -26,7 +27,7 @@ mostrar() {
   if [ -f "${DROPIN}" ]; then
     sed -n 's/^Environment=ENSAIO_RESULTADO=/  alvo: /p' "${DROPIN}"
   else
-    echo "  original (1o turno real, 12 candidatos)"
+    echo "  natural: 2o turno derivado da disputa entre os dois primeiros"
   fi
   local pid
   pid="$(pgrep -f 'tools/ensaio_serve[r]' || true)"
@@ -58,9 +59,10 @@ fi
 
 # Valida antes de parar qualquer coisa: alvo malformado derrubaria o ensaio e
 # so falharia no arranque seguinte.
-if [ "${ALVO}" != "original" ]; then
+if [ "${ALVO}" != "primeiro-turno" ] && [ "${ALVO}" != "natural" ]; then
   if ! printf '%s' "${ALVO}" | grep -qE '^[0-9]{2}=[0-9]{1,2}([.,][0-9]+)?$'; then
-    echo "alvo invalido: '${ALVO}'. Esperado 'original' ou algo como 22=63.27" >&2
+    echo "alvo invalido: '${ALVO}'." >&2
+    echo "Esperado 'natural', 'primeiro-turno', ou algo como 22=63.27" >&2
     exit 1
   fi
   # Virgula vira ponto: o systemd aceita as duas, o parser do Python tambem,
@@ -71,10 +73,15 @@ fi
 echo "parando o ensaio..."
 systemctl stop painel-ensaio-collector "${UNIDADE}" || true
 
-if [ "${ALVO}" = "original" ]; then
-  echo "voltando ao 1o turno real..."
+if [ "${ALVO}" = "natural" ]; then
+  # Sem drop-in, o servidor cai no padrao: 2o turno derivado do 1o.
+  echo "voltando ao padrao (2o turno derivado do 1o turno)..."
   rm -f "${DROPIN}"
   rmdir "${DROPIN_DIR}" 2>/dev/null || true
+elif [ "${ALVO}" = "primeiro-turno" ]; then
+  echo "replicando o 1o turno cru, com todos os candidatos..."
+  mkdir -p "${DROPIN_DIR}"
+  printf '[Service]\nEnvironment=ENSAIO_RESULTADO=primeiro-turno\n' > "${DROPIN}"
 else
   echo "aplicando o cenario ${ALVO}..."
   mkdir -p "${DROPIN_DIR}"

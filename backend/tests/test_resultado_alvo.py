@@ -185,3 +185,48 @@ class TestLeituraDoTexto:
     def test_recusa_entrada_sem_sentido(self, texto: str):
         with pytest.raises(ValueError):
             ResultadoAlvo.de_texto(texto)
+
+
+class TestAlvoNatural:
+    """2o turno derivado do proprio 1o, sem numero escolhido por ninguem.
+
+    E o padrao do ensaio: o simulado existe para ensaiar o 2o turno, entao
+    replicar o 1o cru virou o caso excepcional.
+    """
+
+    def test_usa_so_os_dois_primeiros(self):
+        """A terceira via sai da conta, como sai no 2o turno de verdade."""
+        from painel.ensaio.resultado import alvo_natural
+
+        a = alvo_natural(cenario())
+        # ba+sp+rs: 22 tem 350+1100+330 = 1780; 13 tem 600+800+150 = 1550.
+        # 1780 / (1780+1550) = 53,45%.
+        assert a.numero == "22"
+        assert a.percentual == Decimal("53.45")
+
+    def test_o_resultado_bate_com_o_alvo_derivado(self):
+        from painel.ensaio.resultado import alvo_natural
+
+        finais = cenario()
+        r = aplicar(finais, alvo_natural(finais))
+        assert abs(r.percentual_obtido - Decimal("53.45")) <= Decimal("0.01")
+
+    def test_nenhuma_uf_vira_de_lado_sem_deslocamento(self):
+        """Sem alvo escolhido nao ha oscilacao: o mapa fica como estava.
+
+        E o que distingue o padrao de um cenario inventado -- ele nao decide
+        geografia nenhuma.
+        """
+        from painel.ensaio.resultado import alvo_natural
+
+        finais = cenario()
+        r = aplicar(finais, alvo_natural(finais))
+        assert r.ufs_viradas == 0
+        assert abs(r.deslocamento) < 0.01
+
+    def test_exige_dois_candidatos(self):
+        from painel.ensaio.resultado import alvo_natural
+
+        finais = {("ba", "u"): uf("ba", 100, {"13": 100})}
+        with pytest.raises(ValueError):
+            alvo_natural(finais)

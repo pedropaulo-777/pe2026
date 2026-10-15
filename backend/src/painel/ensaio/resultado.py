@@ -220,6 +220,34 @@ def _adversario(
     return max(somados, key=lambda n: somados[n])
 
 
+def alvo_natural(finais: dict[tuple[str, str], dict]) -> ResultadoAlvo:
+    """2o turno sem numero inventado: os dois primeiros, na forca que tiveram.
+
+    O percentual do lider sai da disputa entre OS DOIS primeiros colocados no
+    1o turno, ignorando os demais -- que e exatamente a conta que o 2o turno
+    faz. Nenhum deslocamento e aplicado: o cenario e o que o proprio 1o turno
+    projeta se ninguem mudar de lado.
+
+    E o ensaio mais util que existe, por dois motivos. Nao depende de alguem
+    escolher um numero, entao nao treina a tela para um desfecho imaginado. E
+    cai numa disputa apertada -- no 1o turno de 2026, 47,03 contra 45,18 da
+    51,0% para o lider --, que e o caso dificil: e perto da metade que o selo
+    de eleito, a regua do cabo de guerra e a virada de lado no mapa sao postos
+    a prova.
+    """
+    chaves_uf = sorted(ch for ch in finais if ch[1] == "u" and ch[0] != "br")
+    somados: dict[str, int] = {}
+    for chave in chaves_uf:
+        for n, v in _votos(finais[chave]).items():
+            somados[n] = somados.get(n, 0) + v
+    if len(somados) < 2:
+        raise ValueError("menos de dois candidatos para montar um 2o turno")
+
+    (n1, v1), (n2, v2) = sorted(somados.items(), key=lambda kv: -kv[1])[:2]
+    pct = Decimal(v1) * 100 / Decimal(v1 + v2)
+    return ResultadoAlvo(numero=n1, percentual=pct.quantize(Decimal("0.01")))
+
+
 def aplicar(finais: dict[tuple[str, str], dict], alvo: ResultadoAlvo) -> Aplicacao:
     """Reescreve os finais como um 2o turno terminando no percentual pedido.
 
