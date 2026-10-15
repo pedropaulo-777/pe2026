@@ -67,9 +67,68 @@ class TestIdentidadesInternas:
         cs = conferir_totais(totais(secoes_nao_totalizadas=99))
         assert do_tipo(cs, "secoes_fecham").severidade is Severidade.GRAVE
 
-    def test_eleitorado_que_nao_fecha_e_grave(self):
-        cs = conferir_totais(totais(abstencao=19_999))
+    def test_eleitorado_que_sobra_e_grave(self):
+        """Sobrar e impossivel: nao ha a quem atribuir esses eleitores."""
+        cs = conferir_totais(totais(abstencao=20_001))
         assert do_tipo(cs, "eleitorado_fecha").severidade is Severidade.GRAVE
+
+
+class TestEleitoradoInstalado:
+    """Regressao do caso real do exterior, 1o turno de 2026.
+
+    `comparecimento + abstencao` ficava 423 abaixo do eleitorado total, e a
+    diferenca era exatamente o eleitorado de secoes nao instaladas. A versao
+    anterior acusava GRAVE -- e o nacional inclui o exterior, entao o painel
+    teria mostrado alarme a noite inteira.
+    """
+
+    def test_falta_sem_instalado_conhecido_e_esperado(self):
+        cs = conferir_totais(totais(abstencao=19_577))  # 423 a menos
+        c = do_tipo(cs, "eleitorado_fecha")
+        assert c.severidade is Severidade.OK
+        assert "nao instaladas" in c.explicacao
+
+    def test_com_instalado_conhecido_volta_a_ser_identidade(self):
+        cs = conferir_totais(
+            totais(
+                abstencao=19_577,
+                eleitorado_instalado=99_577,
+                eleitorado_nao_instalado=423,
+            )
+        )
+        assert do_tipo(cs, "eleitorado_fecha").severidade is Severidade.OK
+        assert do_tipo(cs, "eleitorado_instalado_fecha").severidade is Severidade.OK
+
+    def test_identidade_exata_pega_erro_que_a_desigualdade_deixaria_passar(self):
+        """Com o instalado conhecido, 1 eleitor a menos ja e erro."""
+        cs = conferir_totais(
+            totais(abstencao=19_576, eleitorado_instalado=99_577)
+        )
+        assert do_tipo(cs, "eleitorado_fecha").severidade is Severidade.GRAVE
+
+    def test_instalado_mais_nao_instalado_tem_de_dar_o_total(self):
+        cs = conferir_totais(
+            totais(
+                abstencao=19_577,
+                eleitorado_instalado=99_577,
+                eleitorado_nao_instalado=400,
+            )
+        )
+        assert do_tipo(cs, "eleitorado_instalado_fecha").severidade is Severidade.GRAVE
+
+    def test_numeros_reais_do_exterior_passam(self):
+        """ZZ, 1o turno de 2026, numeros do payload do TSE."""
+        cs = conferir_totais(
+            Totais(
+                eleitorado=916_534,
+                comparecimento=341_766,
+                abstencao=574_345,
+                eleitorado_instalado=916_111,
+                eleitorado_nao_instalado=423,
+            )
+        )
+        assert do_tipo(cs, "eleitorado_fecha").severidade is Severidade.OK
+        assert do_tipo(cs, "eleitorado_instalado_fecha").severidade is Severidade.OK
 
     def test_secoes_totalizadas_acima_do_total(self):
         cs = conferir_totais(totais(secoes_totalizadas=1001, secoes_nao_totalizadas=-1))

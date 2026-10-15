@@ -86,6 +86,15 @@ class Totais:
     eleitorado: int = 0
     comparecimento: int = 0
     abstencao: int = 0
+    #: Eleitorado das secoes INSTALADAS (`e.esi` no payload do TSE).
+    #:
+    #: Comparecimento e abstencao fecham contra ESTE numero, nao contra o
+    #: eleitorado total: quem esta numa secao que nao foi instalada nao
+    #: comparece nem se abstem. No exterior do 1o turno de 2026 eram 423
+    #: eleitores, e tratar isso como erro produziria alarme a noite inteira.
+    eleitorado_instalado: int | None = None
+    #: Eleitorado das secoes NAO instaladas (`e.esni`).
+    eleitorado_nao_instalado: int | None = None
     total_votos: int = 0
     votos_validos: int = 0
     votos_brancos: int = 0
@@ -162,19 +171,7 @@ def conferir_totais(
         )
     )
 
-    c.append(
-        _identidade(
-            "eleitorado_fecha",
-            totais.comparecimento + totais.abstencao,
-            totais.eleitorado,
-            "comparecimento + abstencao = eleitorado",
-            {
-                "comparecimento": totais.comparecimento,
-                "abstencao": totais.abstencao,
-                "eleitorado": totais.eleitorado,
-            },
-        )
-    )
+    c.extend(_conferir_eleitorado(totais))
 
     # Desigualdades: nao sao identidades, mas violar qualquer uma delas e
     # impossivel por construcao da urna.
@@ -231,6 +228,93 @@ def conferir_totais(
 
     c.append(_conferir_pct_secoes(totais))
     return c
+
+
+def _conferir_eleitorado(totais: Totais) -> list[Conferencia]:
+    """Comparecimento e abstencao fecham contra o eleitorado INSTALADO.
+
+    Descoberto rodando a conferencia contra o 1o turno real: no exterior,
+    `comparecimento + abstencao` ficava 423 abaixo do eleitorado total, e a
+    diferenca e exatamente `e.esni` -- eleitores de secoes que nao chegaram a
+    ser instaladas. Nao comparecem nem se abstem, e nenhuma das duas colunas
+    os contem.
+
+    A versao anterior desta funcao tratava isso como identidade quebrada. Teria
+    acusado GRAVE no nacional a noite inteira, pela unica razao de o pais
+    incluir o exterior -- e alarme permanente ensina a ignorar alarme.
+
+    Quando o eleitorado instalado e conhecido, a conferencia volta a ser
+    identidade exata. Quando nao e, resta a desigualdade: faltar e explicavel,
+    sobrar nao.
+    """
+    comparecidos = totais.comparecimento + totais.abstencao
+    base = {
+        "comparecimento": totais.comparecimento,
+        "abstencao": totais.abstencao,
+        "eleitorado": totais.eleitorado,
+        "instalado": totais.eleitorado_instalado,
+    }
+
+    if totais.eleitorado_instalado is not None:
+        c = [
+            _identidade(
+                "eleitorado_fecha",
+                comparecidos,
+                totais.eleitorado_instalado,
+                "comparecimento + abstencao = eleitorado instalado",
+                base,
+            )
+        ]
+        if totais.eleitorado_nao_instalado is not None:
+            c.append(
+                _identidade(
+                    "eleitorado_instalado_fecha",
+                    totais.eleitorado_instalado + totais.eleitorado_nao_instalado,
+                    totais.eleitorado,
+                    "instalado + nao instalado = eleitorado total",
+                    base,
+                )
+            )
+        return c
+
+    # Sem o numero de instalados, so cabe a desigualdade.
+    sobra = comparecidos - totais.eleitorado
+    if sobra > 0:
+        return [
+            Conferencia(
+                tipo="eleitorado_fecha",
+                severidade=Severidade.GRAVE,
+                score=sobra / max(totais.eleitorado, 1),
+                explicacao=(
+                    f"comparecimento + abstencao excede o eleitorado em {sobra}. "
+                    "Sobrar e impossivel: nao ha a quem atribuir esses eleitores."
+                ),
+                parametros={**base, "diferenca": sobra},
+            )
+        ]
+    if sobra == 0:
+        return [
+            Conferencia(
+                tipo="eleitorado_fecha",
+                severidade=Severidade.OK,
+                score=0.0,
+                explicacao="comparecimento + abstencao = eleitorado: confere.",
+                parametros=base,
+            )
+        ]
+    return [
+        Conferencia(
+            tipo="eleitorado_fecha",
+            severidade=Severidade.OK,
+            score=0.0,
+            explicacao=(
+                f"comparecimento + abstencao fica {-sobra} abaixo do eleitorado. "
+                "Esperado: e o eleitorado de secoes nao instaladas, que nao "
+                "comparece nem se abstem."
+            ),
+            parametros={**base, "diferenca": sobra},
+        )
+    ]
 
 
 def _conferir_pct_secoes(totais: Totais) -> Conferencia:
