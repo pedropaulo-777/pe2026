@@ -2,9 +2,16 @@
  * Selo de origem do dado.
  *
  * A especificação (§17) exige distinguir visualmente dado oficial, cálculo,
- * análise e projeção. Isso é um componente obrigatório e não disciplina
- * individual de quem escreve a tela: qualquer bloco que mostre número carrega
- * um destes selos.
+ * análise e projeção.
+ *
+ * A regra da tela é: **o padrão é o TSE, e todo desvio é marcado.** O
+ * cabeçalho declara a fonte uma vez, e os selos de `calculo`, `analise` e
+ * `projecao` marcam cada bloco que se afasta dela. O selo `oficial` existe e
+ * continua válido, mas não é aplicado em toda moldura — com quase tudo
+ * marcado, o selo deixava de ser sinal.
+ *
+ * O erro que importa evitar é número nosso passar por número do TSE, e esse
+ * segue impossível: cálculo, análise e projeção são sempre marcados.
  */
 
 export type TipoOrigem = "oficial" | "calculo" | "analise" | "projecao";

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AMBIENTES, type Ambiente } from "@/lib/api";
 import type { Geo } from "@/components/mapa-tipos";
-import { dataHora, inteiro, paraNumero, percentual } from "@/lib/format";
+import { inteiro, paraNumero, percentual } from "@/lib/format";
 import { corCandidato } from "@/lib/tema";
 import { resultadoEmEspera } from "@/lib/emEspera";
 import { useNacional } from "@/hooks/useNacional";
@@ -76,19 +76,6 @@ export default function Painel() {
             rotuloOk="COLETA ATIVA"
             rotuloFalha="COLETA SEM REGISTRO"
           />
-          {/* Horário do registro mais recente que o TSE já publicou em
-              QUALQUER abrangência — nacional ou UF. Difere do selo do painel de
-              apuração, que mostra o do snapshot nacional em tela: uma UF pode
-              ter totalizado depois da última consolidação nacional. */}
-          <span
-            className="text-[var(--texto-fraco)]"
-            title="Horário de totalização do registro mais recente publicado pelo TSE, em qualquer abrangência. Não é o horário da última atualização da tela."
-          >
-            ÚLTIMO REGISTRO TSE{" "}
-            <span className="font-mono text-[var(--texto)]">
-              {dataHora(status?.ultimo_dado_oficial)}
-            </span>
-          </span>
           <span className="text-[var(--texto-fraco)]">
             SNAPSHOTS{" "}
             <span className="font-mono text-[var(--verde-claro)]">
@@ -143,21 +130,21 @@ export default function Painel() {
             espaço vertical para a evolução, que é onde a leitura precisa. */}
         <Moldura
           titulo="TOTALIZAÇÃO"
-          origem="oficial"
-          altura={92}
+          tituloCentralizado
+          altura={108}
           raios={false}
-          acoes={
-              resultado ? (
+        >
+          {resultado ? (
+            <FaixaTotalizacao
+              dados={resultado}
+              marca={
                 <MarcaDeHorario
                   totalizadoEm={resultado.totalizado_em}
                   intervaloEsperadoS={status?.intervalo_coleta_s}
                   final={resultado.final}
                 />
-              ) : undefined
-          }
-        >
-          {resultado ? (
-            <FaixaTotalizacao dados={resultado} />
+              }
+            />
           ) : (
             <Esperando texto="sem dado" />
           )}
@@ -174,25 +161,16 @@ export default function Painel() {
               moldura nao a alcanca. */}
           {resultado && <AbaDeLideranca {...ladosDoCabo(resultado)} />}
 
+          {/* O horário do registro vive num lugar só, no painel de
+              totalização. Ele é o mesmo instante para a tela inteira — o
+              `totalizado_em` do snapshot nacional —, e repeti-lo em cada
+              moldura sugeria que cada painel tivesse o seu. */}
           <Moldura
             titulo="APURAÇÃO · PRESIDENTE DA REPÚBLICA"
-            origem="oficial"
+            tituloCentralizado
             altura={192}
             raios={false}
             fundo={resultado ? <FundoDoLider {...ladosDoCabo(resultado)} /> : null}
-            /* O horário do registro fica junto do selo de origem, não na barra
-               de status: ele qualifica o dado deste painel. Numa tela que se
-               atualiza sozinha, "DADO OFICIAL" sem horário deixa implícito que
-               é o dado de agora. */
-            acoes={
-              resultado ? (
-                <MarcaDeHorario
-                  totalizadoEm={resultado.totalizado_em}
-                  intervaloEsperadoS={status?.intervalo_coleta_s}
-                  final={resultado.final}
-                />
-              ) : undefined
-            }
           >
             {resultado ? (
               <PlacarCentral dados={resultado} />
@@ -273,7 +251,6 @@ export default function Painel() {
 
           <Moldura
             titulo="ESTADOS"
-            origem="oficial"
             className="min-h-0 flex-1"
             corpoClassName="overflow-y-auto"
           >
@@ -284,7 +261,7 @@ export default function Painel() {
             />
           </Moldura>
 
-          <Moldura titulo="FLUXO DE COLETA" origem="oficial" altura={196}>
+          <Moldura titulo="FLUXO DE COLETA" altura={196}>
             <Telemetria
               status={status}
               ufs={ufs}
@@ -334,25 +311,32 @@ function Indicador({
  */
 function FaixaTotalizacao({
   dados,
+  marca,
 }: {
   dados: NonNullable<ReturnType<typeof useNacional>["resultado"]>;
+  /** Horário do registro do TSE, acima do percentual. */
+  marca?: ReactNode;
 }) {
   const pct = paraNumero(dados.secoes.percentual);
 
   return (
-    <div className="flex h-full items-center gap-3 px-4">
-      <dl className="flex min-w-0 flex-1 justify-start gap-7">
+    // `justify-evenly` nos dois lados em vez de encostar nas pontas: numa
+    // faixa desta largura, agrupar tudo nas bordas deixava um vazio no meio e
+    // obrigava o olho a ir de uma ponta à outra para ler seis números.
+    <div className="flex h-full items-center gap-2 px-2">
+      <dl className="flex min-w-0 flex-1 justify-evenly gap-3">
         <Kpi rotulo="VOTOS VÁLIDOS" valor={dados.votos.validos} destaque />
         <Kpi rotulo="BRANCOS" valor={dados.votos.brancos} />
         <Kpi rotulo="NULOS" valor={dados.votos.nulos} />
       </dl>
 
-      {/* Grupo central deitado, não empilhado.
-          Empilhado, percentual + barra + contagem somavam ~54px num corpo de
-          59px e a borda do cabeçalho raspava no número. Lado a lado a mesma
-          informação ocupa a altura de uma linha só. */}
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="font-mono text-[32px] font-bold leading-none text-[var(--verde-claro)]">
+      {/* Grupo central: o horário por cima, e abaixo o percentual deitado ao
+          lado da barra. Deitado porque empilhar percentual, barra e contagem
+          somava mais altura do que o corpo tem. */}
+      <div className="flex shrink-0 flex-col items-center gap-1.5">
+        {marca}
+        <div className="flex items-center gap-3">
+        <span className="font-mono text-[35px] font-bold leading-none text-[var(--verde-claro)]">
           {percentual(dados.secoes.percentual)}
         </span>
         {dados.final && (
@@ -382,9 +366,10 @@ function FaixaTotalizacao({
             {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)}
           </p>
         </div>
+        </div>
       </div>
 
-      <dl className="flex min-w-0 flex-1 justify-end gap-7">
+      <dl className="flex min-w-0 flex-1 justify-evenly gap-3">
         <Kpi rotulo="APTOS" valor={dados.eleitorado.aptos} />
         <Kpi rotulo="COMPARECIMENTO" valor={dados.eleitorado.comparecimento} />
         <Kpi rotulo="ABSTENÇÃO" valor={dados.eleitorado.abstencao} />
