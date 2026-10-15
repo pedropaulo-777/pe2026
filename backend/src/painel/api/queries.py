@@ -47,19 +47,6 @@ def _candidatos(session: Session, snapshot_id: int) -> list[CandidateResult]:
     )
 
 
-#: Folga sobre os votos que faltam, antes de dar a disputa por definida.
-#:
-#: `votos_restantes_estimados` supoe que as secoes que faltam tem o tamanho
-#: medio das ja totalizadas. E uma boa estimativa -- secao brasileira tem
-#: limite legal de eleitores, entao a media nao esconde cauda longa --, mas nao
-#: e um teto. As secoes do exterior, as de dificil acesso e as que dependem de
-#: transporte fisico de midia totalizam por ultimo e nao tem o mesmo perfil.
-#:
-#: 25% e barato: com diferenca grande, a conclusao atrasa poucos minutos. Errar
-#: para o outro lado seria dizer que alguem venceu e ter de desdizer.
-MARGEM_DEFINIDO = Decimal("1.25")
-
-
 def _vencedor_definido(
     primeiro: CandidateResult,
     segundo: CandidateResult,
@@ -67,13 +54,27 @@ def _vencedor_definido(
 ) -> str | None:
     """Os votos que faltam ainda podem mudar quem esta na frente?
 
-    Regra: a diferenca entre primeiro e segundo tem de superar, com folga,
-    todos os votos que ainda podem entrar. No pior caso concebivel cada um
-    desses votos vai para o segundo colocado -- se mesmo assim ele nao
-    alcanca, a disputa acabou.
+    Regra: **diferenca maior que todos os votos que ainda podem entrar.** No
+    pior caso concebivel cada um deles vai para o segundo colocado; se mesmo
+    assim ele nao alcanca, a disputa acabou.
 
     Nao e projecao e nao usa tendencia: nada aqui supoe PARA QUEM os votos
     restantes irao. E aritmetica sobre o que o TSE ja publicou.
+
+    ## Por que nao ha folga aqui
+
+    Uma versao anterior exigia que a diferenca superasse os restantes com 25%
+    de folga. Estava errado, e o erro era conceitual, nao de calibragem: a
+    folga protegia contra a ESTIMATIVA de restantes estar baixa, e embuti-la
+    no limiar transformava um fato aritmetico numa opiniao sobre quanto
+    confiamos na estimativa -- opiniao que o painel afirmava como se fosse a
+    conta. Com diferenca de 2.197.774 contra 2.191.061 restantes, a disputa
+    estava decidida e o painel dizia que nao.
+
+    A incerteza da estimativa continua existindo e esta dita onde deve estar:
+    `votos_restantes_estimados` e extrapolacao pela media de votos por secao
+    ja totalizada, e o nome do campo diz isso. Quem le a conclusao le tambem
+    de que numero ela saiu.
 
     **Isto nao e diplomacao.** O painel conclui que a aritmetica fechou; quem
     proclama eleito e a Justica Eleitoral, e recurso, recontagem ou secao
@@ -86,7 +87,7 @@ def _vencedor_definido(
     if restantes is None:
         # Sem secao pendente nao ha o que entrar: quem esta na frente venceu.
         return primeiro.numero
-    return primeiro.numero if diferenca > restantes * MARGEM_DEFINIDO else None
+    return primeiro.numero if diferenca > restantes else None
 
 
 def _derivar(

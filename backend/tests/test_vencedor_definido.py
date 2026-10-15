@@ -10,11 +10,10 @@ painel so afirma que a aritmetica fechou, e afirma isso sob rotulo de calculo.
 """
 from __future__ import annotations
 
-from decimal import Decimal
 
 import pytest
 
-from painel.api.queries import MARGEM_DEFINIDO, _derivar
+from painel.api.queries import _derivar
 
 
 class Cand:
@@ -38,7 +37,7 @@ def derivar(primeiro: int, segundo: int, totalizadas: int, totais: int, validos:
 
 
 def test_no_comeco_nao_ha_vencedor_definido():
-    """1% apurado e diferenca grande ainda nao decide nada."""
+    """1% apurado: faltam ~99.000 votos contra diferenca de 400."""
     d = derivar(primeiro=700, segundo=300, totalizadas=10, totais=1000, validos=1000)
     assert d.vencedor_definido is None
 
@@ -58,33 +57,33 @@ def test_diferenca_maior_que_o_que_falta_com_folga_decide():
     assert d.vencedor_definido == "22"
 
 
-def test_diferenca_apenas_igual_ao_que_falta_nao_decide():
-    """Sem a folga, a conclusao dependeria de a estimativa estar certa.
-
-    A estimativa supoe que as secoes que faltam tem o tamanho medio. As do
-    exterior e as de dificil acesso totalizam por ultimo e nao tem esse perfil.
-    """
+def test_diferenca_exatamente_igual_ao_que_falta_nao_decide():
+    """Empate tecnico no limite: se TODOS os restantes forem para o segundo,
+    ele empata. Empate nao e vitoria, entao a conclusao nao sai."""
     # ~10.000 restantes, diferenca de exatamente 10.000.
     d = derivar(
         primeiro=50_000, segundo=40_000, totalizadas=900, totais=1000, validos=90_000
     )
+    assert d.votos_restantes_estimados == 10_000
+    assert d.diferenca_absoluta == 10_000
     assert d.vencedor_definido is None
 
 
-def test_a_folga_e_de_vinte_e_cinco_por_cento():
-    """Trava o valor: afrouxar isto e uma decisao, nao um detalhe."""
-    assert MARGEM_DEFINIDO == Decimal("1.25")
-    # Restantes ~10.000, entao o limiar e 12.500 de diferenca. Mover um voto
-    # de um candidato para o outro mexe DOIS na diferenca: 1.200 de cada lado
-    # da 12.400, logo abaixo; 1.300 da 12.600, logo acima.
-    assert derivar(
-        primeiro=50_000 + 1_200, segundo=40_000 - 1_200,
-        totalizadas=900, totais=1000, validos=90_000,
-    ).vencedor_definido is None
-    assert derivar(
-        primeiro=50_000 + 1_300, segundo=40_000 - 1_300,
-        totalizadas=900, totais=1000, validos=90_000,
-    ).vencedor_definido == "22"
+def test_um_voto_acima_dos_restantes_ja_decide():
+    """A condicao e aritmetica, nao uma margem de conforto.
+
+    Regressao do caso real do ensaio: diferenca de 2.197.774 contra 2.191.061
+    restantes. Com todos os restantes indo para o segundo colocado, ele fica
+    6.713 atras -- esta decidido, e a versao anterior dizia que nao porque
+    exigia 25% de folga. A folga protegia contra a estimativa estar baixa, e
+    embuti-la no limiar transformava um fato aritmetico em opiniao.
+    """
+    d = derivar(
+        primeiro=50_001, segundo=39_999, totalizadas=900, totais=1000, validos=90_000
+    )
+    assert d.votos_restantes_estimados == 10_000
+    assert d.diferenca_absoluta == 10_002
+    assert d.vencedor_definido == "22"
 
 
 def test_empate_nao_decide():
