@@ -165,38 +165,106 @@ def _pct_longo(parte: int, todo: int) -> str:
     return texto.replace(".", ",") or "0"
 
 
+def _moldes(
+    finais: dict[tuple[str, str], dict], numeros: tuple[str, str]
+) -> dict[str, dict]:
+    """Agremiacao de cada candidato, para reusar onde ele nao aparece.
+
+    Uma UF pode nao trazer um dos dois -- voto zerado, ou abrangencia sem
+    aquela candidatura. Sem molde, a entrada teria de ser inventada a partir
+    de outra, e foi assim que o Lula apareceu no PL: o candidato era colocado
+    dentro da agremiacao de quem estava ali. Cada um carrega a sua.
+
+    Prefere o nacional, que tem todos.
+    """
+    ordem = sorted(
+        (ch for ch in finais if ch[1] == "u"),
+        key=lambda ch: (ch[0] != "br", ch[0]),
+    )
+    moldes: dict[str, dict] = {}
+    for chave in ordem:
+        for carg in finais[chave].get("carg") or []:
+            for agr in carg.get("agr") or []:
+                for par in agr.get("par") or []:
+                    for cand in par.get("cand") or []:
+                        numero = str(cand.get("n") or "")
+                        if numero in numeros and numero not in moldes:
+                            so_dele = copy.deepcopy(agr)
+                            so_dele["par"] = [
+                                {
+                                    **{k: v for k, v in par.items() if k != "cand"},
+                                    "cand": [copy.deepcopy(cand)],
+                                }
+                            ]
+                            moldes[numero] = so_dele
+    return moldes
+
+
+def _escrever_votos(agr: dict, votos: int, validos: int) -> None:
+    """Grava o resultado do candidato e propaga para partido e agremiacao.
+
+    `tvtn` e `tvan` sao os totais do partido e da coligacao. Deixa-los com o
+    numero antigo produziria um payload internamente inconsistente -- e e
+    exatamente o tipo de divergencia que o ensaio existe para NAO ter.
+    """
+    for par in agr.get("par") or []:
+        for cand in par.get("cand") or []:
+            cand["vap"] = str(votos)
+            cand["pvap"] = pct_tse(votos, validos)
+            cand["pvapn"] = _pct_longo(votos, validos)
+        for chave in ("tvtn", "tvan"):
+            if chave in par:
+                par[chave] = str(votos)
+    for chave in ("tvtn", "tvan"):
+        if chave in agr:
+            agr[chave] = str(votos)
+
+
 def _com_dois(
     corpo: dict,
+    moldes: dict[str, dict],
     primeiro: tuple[str, int],
     segundo: tuple[str, int],
 ) -> dict:
-    """Copia do payload com exatamente dois candidatos, maior primeiro."""
+    """Copia do payload com exatamente duas agremiacoes, maior primeiro.
+
+    Reconstroi no nivel da AGREMIACAO, e nao no do candidato. Cada candidato
+    pertence a uma agremiacao, que carrega o partido ou a coligacao dele; a
+    versao anterior enfiava os dois na primeira agremiacao encontrada, e o
+    segundo passava a exibir o partido do primeiro.
+    """
     novo = copy.deepcopy(corpo)
-    por_numero = {str(c.get("n") or ""): c for c in _candidatos(novo)}
     validos = primeiro[1] + segundo[1]
 
-    escolhidos: list[dict] = []
-    for numero, votos in sorted((primeiro, segundo), key=lambda par: -par[1]):
-        molde = por_numero.get(numero)
-        if molde is None:
-            # Candidato ausente naquela abrangencia. Monta a entrada a partir
-            # de outra para o payload manter o formato que o parser espera,
-            # em vez de perder um dos dois nomes do 2o turno.
-            molde = copy.deepcopy(next(iter(por_numero.values()), {}))
-            molde["n"] = numero
-            molde["nm"] = molde["nmu"] = numero
-        cand = copy.deepcopy(molde)
-        cand["vap"] = str(votos)
-        cand["pvap"] = pct_tse(votos, validos)
-        cand["pvapn"] = _pct_longo(votos, validos)
-        escolhidos.append(cand)
-
+    # Agremiacao de cada um, preferindo a que ja esta neste payload para
+    # preservar os identificadores proprios da abrangencia.
+    locais: dict[str, dict] = {}
     for carg in novo.get("carg") or []:
         for agr in carg.get("agr") or []:
             for par in agr.get("par") or []:
-                if par.get("cand"):
-                    par["cand"] = escolhidos
-                    escolhidos = []
+                for cand in par.get("cand") or []:
+                    numero = str(cand.get("n") or "")
+                    if numero in (primeiro[0], segundo[0]) and numero not in locais:
+                        so_dele = copy.deepcopy(agr)
+                        so_dele["par"] = [
+                            {
+                                **{k: v for k, v in par.items() if k != "cand"},
+                                "cand": [copy.deepcopy(cand)],
+                            }
+                        ]
+                        locais[numero] = so_dele
+
+    escolhidas: list[dict] = []
+    for numero, votos in sorted((primeiro, segundo), key=lambda par: -par[1]):
+        agr = locais.get(numero) or copy.deepcopy(moldes.get(numero) or {})
+        if not agr:
+            continue
+        _escrever_votos(agr, votos, validos)
+        escolhidas.append(agr)
+
+    for carg in novo.get("carg") or []:
+        carg["agr"] = escolhidas
+        escolhidas = []
     return novo
 
 
@@ -259,6 +327,7 @@ def aplicar(finais: dict[tuple[str, str], dict], alvo: ResultadoAlvo) -> Aplicac
         raise ValueError("nenhum payload de UF para aplicar o resultado")
 
     adversario = _adversario(finais, chaves_uf, alvo.numero)
+    moldes = _moldes(finais, (alvo.numero, adversario))
 
     bases: list[tuple[tuple[str, str], int, float]] = []
     for chave in chaves_uf:
@@ -280,7 +349,9 @@ def aplicar(finais: dict[tuple[str, str], dict], alvo: ResultadoAlvo) -> Aplicac
         b = validos - a
         if (p >= 0.5) != (a >= b):
             viradas += 1
-        novos[chave] = _com_dois(finais[chave], (alvo.numero, a), (adversario, b))
+        novos[chave] = _com_dois(
+            finais[chave], moldes, (alvo.numero, a), (adversario, b)
+        )
         soma_a += a
         soma_b += b
 
@@ -291,7 +362,7 @@ def aplicar(finais: dict[tuple[str, str], dict], alvo: ResultadoAlvo) -> Aplicac
         # unico jeito de a conferencia de integridade do painel continuar
         # fechando em qualquer instante do ensaio.
         novos[chave] = (
-            _com_dois(corpo, (alvo.numero, soma_a), (adversario, soma_b))
+            _com_dois(corpo, moldes, (alvo.numero, soma_a), (adversario, soma_b))
             if chave[0] == "br"
             else corpo
         )

@@ -14,7 +14,12 @@ from painel.ensaio.resultado import ResultadoAlvo, aplicar
 
 
 def uf(sigla: str, validos: int, votos: dict[str, int]) -> dict:
-    """Payload minimo com a forma que o TSE publica."""
+    """Payload minimo com a forma que o TSE publica.
+
+    Uma agremiacao por candidato, cada uma com o seu partido -- que e como o
+    arquivo real vem. O fixture antigo empilhava todos num `par` so, e por
+    isso nao pegou o bug de o segundo colocado herdar o partido do primeiro.
+    """
     return {
         "v": {"vv": str(validos), "vvc": str(validos)},
         "s": {"ts": "1000", "st": "1000"},
@@ -22,8 +27,17 @@ def uf(sigla: str, validos: int, votos: dict[str, int]) -> dict:
             {
                 "agr": [
                     {
+                        "n": f"agr-{numero}",
+                        "nm": f"PARTIDO {numero}",
+                        "com": SIGLA[numero],
+                        "tp": "i",
                         "par": [
                             {
+                                "n": numero,
+                                "sg": SIGLA[numero],
+                                "nm": f"PARTIDO {numero}",
+                                "tvtn": str(v),
+                                "tvan": str(v),
                                 "cand": [
                                     {
                                         "n": numero,
@@ -33,15 +47,20 @@ def uf(sigla: str, validos: int, votos: dict[str, int]) -> dict:
                                         "pvap": "0,00",
                                         "pvapn": "0",
                                     }
-                                    for numero, v in votos.items()
-                                ]
+                                ],
                             }
-                        ]
+                        ],
                     }
+                    for numero, v in votos.items()
                 ]
             }
         ],
     }
+
+
+#: Sigla de cada numero usado nos testes. O ponto e so haver sigla DIFERENTE
+#: por candidato, para que trocar uma pela outra apareca.
+SIGLA = {"13": "PT", "22": "PL", "70": "AVANTE"}
 
 
 #: Tres UFs com inclinacoes bem diferentes, mais uma terceira via, que e o que
@@ -65,6 +84,28 @@ def candidatos(corpo: dict) -> dict[str, int]:
         for par in agr["par"]
         for c in par["cand"]
     }
+
+
+def siglas(corpo: dict) -> dict[str, str]:
+    """Partido de cada candidato, como o parser o le: do `par` que o contem."""
+    return {
+        str(c["n"]): par["sg"]
+        for carg in corpo["carg"]
+        for agr in carg["agr"]
+        for par in agr["par"]
+        for c in par["cand"]
+    }
+
+
+def entradas(corpo: dict) -> list[dict]:
+    """Candidatos em ordem de aparicao, atravessando a arvore."""
+    return [
+        c
+        for carg in corpo["carg"]
+        for agr in carg["agr"]
+        for par in agr["par"]
+        for c in par["cand"]
+    ]
 
 
 def aplicado(percentual: str = "63"):
@@ -142,7 +183,7 @@ def test_a_ordem_entre_as_ufs_e_preservada():
 def test_percentuais_saem_no_formato_do_tse():
     """Virgula decimal e duas casas, como o painel espera ler."""
     r = aplicado()
-    cand = r.finais[("ba", "u")]["carg"][0]["agr"][0]["par"][0]["cand"]
+    cand = entradas(r.finais[("ba", "u")])
     assert all("," in c["pvap"] for c in cand)
     assert all(len(c["pvap"].split(",")[1]) == 2 for c in cand)
 
@@ -150,8 +191,9 @@ def test_percentuais_saem_no_formato_do_tse():
 def test_os_dois_percentuais_somam_cem():
     r = aplicado()
     for corpo in r.finais.values():
-        cand = corpo["carg"][0]["agr"][0]["par"][0]["cand"]
-        soma = sum(Decimal(c["pvap"].replace(",", ".")) for c in cand)
+        soma = sum(
+            Decimal(c["pvap"].replace(",", ".")) for c in entradas(corpo)
+        )
         assert abs(soma - Decimal(100)) <= Decimal("0.01")
 
 
@@ -159,7 +201,7 @@ def test_o_maior_vem_primeiro():
     """Ordem do TSE. O painel nao depende disso, mas o payload deve parecer real."""
     r = aplicado()
     for corpo in r.finais.values():
-        cand = corpo["carg"][0]["agr"][0]["par"][0]["cand"]
+        cand = entradas(corpo)
         assert int(cand[0]["vap"]) >= int(cand[1]["vap"])
 
 
@@ -230,3 +272,54 @@ class TestAlvoNatural:
         finais = {("ba", "u"): uf("ba", 100, {"13": 100})}
         with pytest.raises(ValueError):
             alvo_natural(finais)
+
+
+class TestIdentidadeDosCandidatos:
+    """Regressao: o Lula apareceu no PL no ensaio.
+
+    A versao anterior reconstruia no nivel do CANDIDATO e empilhava os dois no
+    primeiro `par` que encontrava -- e `par` e o partido. O segundo colocado
+    passava a exibir a sigla do primeiro.
+    """
+
+    def test_cada_um_mantem_o_proprio_partido(self):
+        r = aplicado()
+        for chave, corpo in r.finais.items():
+            assert siglas(corpo) == {"13": "PT", "22": "PL"}, chave
+
+    def test_cada_um_mantem_a_propria_agremiacao(self):
+        """Duas agremiacoes, uma por candidato -- nao uma com os dois."""
+        agrs = aplicado().finais[("ba", "u")]["carg"][0]["agr"]
+        assert len(agrs) == 2
+        assert {a["com"] for a in agrs} == {"PT", "PL"}
+
+    def test_cada_um_mantem_o_proprio_nome(self):
+        corpo = aplicado().finais[("br", "u")]
+        nomes = {str(c["n"]): c["nm"] for c in entradas(corpo)}
+        assert nomes == {"13": "CANDIDATO 13", "22": "CANDIDATO 22"}
+
+    def test_os_totais_do_partido_acompanham_os_votos(self):
+        """`tvtn` e `tvan` com numero velho dariam payload inconsistente."""
+        corpo = aplicado().finais[("sp", "u")]
+        votos = candidatos(corpo)
+        for carg in corpo["carg"]:
+            for agr in carg["agr"]:
+                for par in agr["par"]:
+                    numero = str(par["cand"][0]["n"])
+                    assert par["tvtn"] == str(votos[numero])
+                    assert par["tvan"] == str(votos[numero])
+
+    def test_a_terceira_via_desaparece_inteira(self):
+        """Nao basta tirar o candidato: a agremiacao dele sai junto."""
+        corpo = aplicado().finais[("ba", "u")]
+        assert "70" not in siglas(corpo)
+        for carg in corpo["carg"]:
+            for agr in carg["agr"]:
+                assert agr["com"] != "AVANTE"
+
+    def test_uf_sem_um_dos_dois_recebe_a_agremiacao_certa(self):
+        """O molde vem de onde o candidato existe, nao de quem esta ali."""
+        finais = cenario()
+        finais[("ap", "u")] = uf("ap", 100, {"13": 100})
+        r = aplicar(finais, ResultadoAlvo(numero="22", percentual=Decimal("63")))
+        assert siglas(r.finais[("ap", "u")]) == {"13": "PT", "22": "PL"}
