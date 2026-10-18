@@ -319,13 +319,19 @@ export function MapaNOC({
  * respondida, em vez de um cartão que pisca do nada — e é a mesma gramática
  * dos voos de votos, que já percorrem o mapa.
  *
- * Verde porque no painel verde é sinal da interface, nunca cor de candidato:
- * a ligação é o painel falando de si, não resultado.
+ * Branco porque a ligação não é dado: é o painel apontando. Verde, azul e
+ * amarelo já significam coisa nesta tela — saúde, interface, destaque —, e a
+ * seta que liga um estado à sua ficha não deve herdar nenhum desses sentidos.
+ * Branco é a única cor aqui que não quer dizer nada, que é exatamente o que
+ * se quer dela.
  *
  * Um pulso curto percorre a linha depois de pronta, devagar. Com movimento
  * reduzido tudo isso some e a linha simplesmente aparece — ela atravessa a
  * tela, e é esse o tipo de movimento que a preferência pede para evitar.
  */
+/** Cor da ligação e do pulso. Ver o cabeçalho sobre por que é branco. */
+const BRANCO_LIGACAO = "#ffffff";
+
 function DetalheDoEstado({
   uf,
   centro,
@@ -428,7 +434,7 @@ function DetalheDoEstado({
               key={camada.w}
               d={caminho}
               fill="none"
-              stroke="var(--verde-claro)"
+              stroke={BRANCO_LIGACAO}
               strokeWidth={camada.w}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -450,7 +456,7 @@ function DetalheDoEstado({
                 key={`pulso-${camada.w}`}
                 d={caminho}
                 fill="none"
-                stroke="var(--verde-claro)"
+                stroke={BRANCO_LIGACAO}
                 strokeWidth={camada.w}
                 strokeLinecap="round"
                 opacity={camada.o}
@@ -471,7 +477,7 @@ function DetalheDoEstado({
             cx={centro[0]}
             cy={centro[1]}
             r="3"
-            fill="var(--verde-claro)"
+            fill={BRANCO_LIGACAO}
             initial={{ opacity: semMovimento ? 0.9 : 0 }}
             animate={{ opacity: 0.9 }}
             transition={{ duration: 0.2 }}

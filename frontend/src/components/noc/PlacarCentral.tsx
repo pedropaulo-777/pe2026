@@ -736,11 +736,27 @@ function Identidade({
         aDireita ? "flex-row-reverse text-right" : "text-left"
       }`}
     >
+      {/* Envoltorio para o halo: ele precisa transbordar, e a moldura da foto
+          tem `overflow-hidden` para recortar o retrato. */}
+      <div className="relative shrink-0">
+        {eleito && (
+          <div
+            aria-hidden
+            className="halo-eleito pointer-events-none absolute -inset-5 rounded-[14px]"
+            style={{
+              background:
+                "radial-gradient(ellipse at center, rgba(243,194,43,.85) 0%, rgba(243,194,43,.35) 45%, transparent 72%)",
+              filter: "blur(10px)",
+            }}
+          />
+        )}
       <div
         className="relative h-[150px] w-[120px] shrink-0 overflow-hidden rounded-sm"
         style={{
-          border: `2px solid ${cor.forte}`,
-          boxShadow: `0 0 30px -4px rgba(0,0,0,.9)`,
+          border: `2px solid ${eleito ? "#f3c22b" : cor.forte}`,
+          boxShadow: eleito
+            ? "0 0 30px -4px rgba(0,0,0,.9), 0 0 24px -2px rgba(243,194,43,.7)"
+            : "0 0 30px -4px rgba(0,0,0,.9)",
         }}
       >
         {foto ? (
@@ -765,6 +781,7 @@ function Identidade({
         >
           {candidato.numero}
         </span>
+      </div>
       </div>
 
       <div className="min-w-0">

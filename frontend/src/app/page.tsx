@@ -131,7 +131,7 @@ export default function Painel() {
         <Moldura
           titulo="TOTALIZAÇÃO"
           tituloCentralizado
-          altura={108}
+          altura={126}
           raios={false}
         >
           {resultado ? (
@@ -323,7 +323,10 @@ function FaixaTotalizacao({
     // `justify-evenly` nos dois lados em vez de encostar nas pontas: numa
     // faixa desta largura, agrupar tudo nas bordas deixava um vazio no meio e
     // obrigava o olho a ir de uma ponta à outra para ler seis números.
-    <div className="flex h-full items-center gap-2 px-2">
+    //
+    // `pt-3` maior que `pb-2`: o cabeçalho da moldura tem borda, e texto
+    // encostado nela parece apertado mesmo com o bloco centrado.
+    <div className="flex h-full items-center gap-2 px-2 pb-2 pt-3">
       <dl className="flex min-w-0 flex-1 justify-evenly gap-3">
         <Kpi rotulo="VOTOS VÁLIDOS" valor={dados.votos.validos} destaque />
         <Kpi rotulo="BRANCOS" valor={dados.votos.brancos} />
@@ -347,8 +350,8 @@ function FaixaTotalizacao({
         {/* Maior que os KPIs das laterais: a contagem de seções é o
             denominador de tudo o que a tela mostra. Saber que 47% vence só
             quer dizer alguma coisa junto com o quanto já foi apurado. */}
-        <div className="w-[216px]">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-[var(--texto-fraco)]">
+        <div className="w-[232px]">
+          <p className="text-[13px] font-bold tracking-[0.1em] text-[var(--azul-claro)]">
             SEÇÕES TOTALIZADAS
           </p>
           {/* O trilho e a parte que falta apurar, e precisa ser visivel:
@@ -395,7 +398,10 @@ function Kpi({
 }) {
   return (
     <div className="shrink-0">
-      <dt className="text-[9px] tracking-[0.12em] text-[var(--texto-fraco)]">
+      {/* Branco e negrito, como SEÇÕES TOTALIZADAS: são os seis rótulos do
+          mesmo card e devem ter o mesmo peso. O azul fica reservado para a
+          totalização, que é a leitura principal da faixa. */}
+      <dt className="text-[11px] font-bold tracking-[0.1em] text-[var(--texto)]">
         {rotulo}
       </dt>
       <dd
