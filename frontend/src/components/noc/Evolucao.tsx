@@ -109,7 +109,10 @@ export function Evolucao({
     svg.selectAll("*").remove();
     if (instantes < 2 || series.length === 0) return;
 
-    const m = { top: 18, right: 38, bottom: 22, left: 46 };
+    // Margens dimensionadas para o corpo dos rotulos: 12px de altura de
+    // letra nao cabe em 22px de base, e "100,00%" a 12px nao cabe em 46 de
+    // esquerda. Apertar a margem e o jeito de os rotulos saírem cortados.
+    const m = { top: 20, right: 44, bottom: 30, left: 62 };
     const todos = series.flatMap((s) => s.pontos);
 
     const x = d3
@@ -165,11 +168,19 @@ export function Evolucao({
       .call(
         d3
           .axisBottom(x)
-          .ticks(Math.max(4, Math.min(10, Math.floor(dim.w / 130))))
+          // Mais espaco por marca, porque o rotulo cresceu: a 130px eles
+          // encostavam um no outro e viravam borrao.
+          .ticks(Math.max(3, Math.min(8, Math.floor(dim.w / 180))))
           .tickFormat((v) => horario(new Date(v as Date).toISOString()))
           .tickSizeOuter(0),
       )
-      .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
+      .call((s) =>
+        s
+          .selectAll("text")
+          .attr("fill", "#8fb8a0")
+          .attr("font-size", 12)
+          .attr("font-family", "ui-monospace, monospace"),
+      )
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
 
     svg
@@ -181,7 +192,13 @@ export function Evolucao({
           .tickValues(marcasY)
           .tickFormat((v) => `${Number(v).toFixed(2).replace(".", ",")}%`),
       )
-      .call((s) => s.selectAll("text").attr("fill", "#5f7a68").attr("font-size", 8))
+      .call((s) =>
+        s
+          .selectAll("text")
+          .attr("fill", "#8fb8a0")
+          .attr("font-size", 12)
+          .attr("font-family", "ui-monospace, monospace"),
+      )
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
 
     // Aviso de eixo recortado. Fica no grafico, nao na legenda do painel:
@@ -189,9 +206,9 @@ export function Evolucao({
     svg
       .append("text")
       .attr("x", m.left)
-      .attr("y", m.top + 7)
-      .attr("fill", "#5f7a68")
-      .attr("font-size", 8)
+      .attr("y", m.top + 2)
+      .attr("fill", "#8fb8a0")
+      .attr("font-size", 11)
       .attr("font-family", "ui-monospace, monospace")
       .text("eixo recortado — não começa em zero");
 
@@ -254,9 +271,9 @@ export function Evolucao({
         svg
           .append("text")
           .attr("x", dim.w - m.right + 5)
-          .attr("y", y(ultimo.pct) + 3)
+          .attr("y", y(ultimo.pct) + 4)
           .attr("fill", c.forte)
-          .attr("font-size", 9)
+          .attr("font-size", 13)
           .attr("font-weight", "bold")
           .attr("font-family", "ui-monospace, monospace")
           .text(s.numero);
@@ -268,7 +285,7 @@ export function Evolucao({
     <div ref={caixaRef} className="h-full w-full px-1">
       {instantes < 2 ? (
         <div className="flex h-full flex-col items-center justify-center gap-0.5 px-3 text-center">
-          <p className="font-mono text-[10px] tracking-wider text-[var(--texto-fraco)]">
+          <p className="font-mono text-[13px] font-bold tracking-wider text-[var(--texto-fraco)]">
             SEM SÉRIE TEMPORAL
           </p>
           {/* Diz POR QUE não há série, e não só que não há.
@@ -279,7 +296,7 @@ export function Evolucao({
               histórico: cada arquivo é sobrescrito com o estado atual, sem
               índice e sem série. Os estados intermediários existiram só
               enquanto a apuração corria. */}
-          <p className="max-w-[340px] text-[9px] leading-snug text-[var(--texto-fraco)]">
+          <p className="max-w-[400px] text-[11px] leading-snug text-[var(--texto-fraco)]">
             {instantes === 1
               ? "todos os snapshots têm o mesmo horário de totalização — a coleta começou depois do fim desta apuração, e o TSE não publica histórico: cada arquivo é sobrescrito com o estado atual"
               : "nenhum snapshot com horário de totalização informado"}
@@ -287,8 +304,8 @@ export function Evolucao({
         </div>
       ) : (
         <>
-          <svg ref={svgRef} className="h-[calc(100%-12px)] w-full" />
-          <p className="text-center text-[8px] text-[var(--texto-fraco)]">
+          <svg ref={svgRef} className="h-[calc(100%-16px)] w-full" />
+          <p className="text-center text-[11px] text-[var(--texto-fraco)]">
             eixo: horário de totalização do TSE ({horario(pontos[0]?.totalizado_em)} →{" "}
             {horario(pontos.at(-1)?.totalizado_em)})
           </p>
