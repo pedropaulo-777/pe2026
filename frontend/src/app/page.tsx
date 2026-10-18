@@ -344,14 +344,17 @@ function FaixaTotalizacao({
             FINAL
           </span>
         )}
-        <div className="w-[170px]">
-          <p className="text-[9px] tracking-[0.12em] text-[var(--texto-fraco)]">
+        {/* Maior que os KPIs das laterais: a contagem de seções é o
+            denominador de tudo o que a tela mostra. Saber que 47% vence só
+            quer dizer alguma coisa junto com o quanto já foi apurado. */}
+        <div className="w-[216px]">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-[var(--texto-fraco)]">
             SEÇÕES TOTALIZADAS
           </p>
           {/* O trilho e a parte que falta apurar, e precisa ser visivel:
               sem contraste a barra nao diz quanto resta, so quanto foi. */}
           <div
-            className="mt-1 h-2 w-full overflow-hidden rounded-full"
+            className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full"
             style={{
               background: "var(--trilho)",
               boxShadow: "inset 0 0 0 1px var(--trilho-borda)",
@@ -362,8 +365,11 @@ function FaixaTotalizacao({
               style={{ width: `${pct}%`, boxShadow: "0 0 10px var(--verde-claro)" }}
             />
           </div>
-          <p className="mt-1 font-mono text-[9px] leading-none text-[var(--texto-fraco)]">
-            {inteiro(dados.secoes.totalizadas)} / {inteiro(dados.secoes.totais)}
+          <p className="mt-1.5 font-mono text-[14px] font-bold leading-none text-[var(--texto)]">
+            {inteiro(dados.secoes.totalizadas)}{" "}
+            <span className="font-normal text-[var(--texto-fraco)]">
+              / {inteiro(dados.secoes.totais)}
+            </span>
           </p>
         </div>
         </div>
