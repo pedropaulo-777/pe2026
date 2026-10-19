@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { criarApi, type Ambiente, type PontoTimeline } from "@/lib/api";
+import { criarApi, type Ambiente, type EventoAnalise, type PontoTimeline } from "@/lib/api";
+import { STATUS, useAnalise } from "./FlagsDeAnalise";
 import { horario } from "@/lib/format";
 import { corCandidato } from "@/lib/tema";
 
@@ -29,6 +30,8 @@ export function Evolucao({
   gatilho: number | null;
 }) {
   const [pontos, setPontos] = useState<PontoTimeline[]>([]);
+  const { dados: analise } = useAnalise(ambiente, gatilho);
+  const [achado, setAchado] = useState<EventoAnalise | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const caixaRef = useRef<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ w: 640, h: 150 });
@@ -212,6 +215,13 @@ export function Evolucao({
       .attr("font-family", "ui-monospace, monospace")
       .text("eixo recortado — não começa em zero");
 
+    // ── Achados da analise, sobre o eixo do tempo ────────────────────
+    //
+    // Desenhados aqui dentro, no mesmo sistema de coordenadas da serie: a
+    // marca cai sobre o instante do lote, e nao "por perto". Em camada
+    // separada por cima, para a haste nao sumir sob a area das linhas.
+    const camadaAchados = svg.append("g").attr("class", "achados");
+
     // Linear, nao `curveMonotoneX`.
     //
     // A curva monotona suaviza: entre duas medicoes ela desenha um caminho
@@ -279,10 +289,62 @@ export function Evolucao({
           .text(s.numero);
       }
     }
-  }, [series, dim, instantes]);
+
+    for (const ev of analise?.eventos ?? []) {
+      if (ev.classe === "NORMAL") continue;
+      const quando = new Date(ev.instante);
+      const px = x(quando);
+      if (!Number.isFinite(px) || px < m.left || px > dim.w - m.right) continue;
+
+      const grave = ev.classe === "DESVIO_ESTATISTICO";
+      const cor = STATUS[ev.classe].cor;
+      const g = camadaAchados
+        .append("g")
+        .attr("transform", `translate(${px},0)`)
+        .style("cursor", "pointer")
+        .on("mouseenter", () => setAchado(ev))
+        .on("mouseleave", () => setAchado(null));
+
+      g.append("line")
+        .attr("y1", 18)
+        .attr("y2", dim.h - m.bottom)
+        .attr("stroke", cor)
+        .attr("stroke-width", 1)
+        .attr("stroke-dasharray", "3 4")
+        .attr("opacity", 0.45);
+
+      // Alvo de ponteiro maior que a marca.
+      g.append("rect")
+        .attr("x", -10)
+        .attr("y", 0)
+        .attr("width", 20)
+        .attr("height", dim.h - m.bottom)
+        .attr("fill", "transparent");
+
+      // Forma por classe, e nao so cor: triangulo para desvio, losango para
+      // atencao. Sobrevive a daltonismo e a captura em preto e branco.
+      if (grave) {
+        g.append("polygon")
+          .attr("points", "0,4 7,18 -7,18")
+          .attr("fill", cor)
+          .attr("stroke", "#03080c")
+          .attr("stroke-width", 2);
+      } else {
+        g.append("rect")
+          .attr("x", -4.5)
+          .attr("y", 6.5)
+          .attr("width", 9)
+          .attr("height", 9)
+          .attr("transform", "rotate(45 0 11)")
+          .attr("fill", cor)
+          .attr("stroke", "#03080c")
+          .attr("stroke-width", 2);
+      }
+    }
+  }, [series, dim, instantes, analise]);
 
   return (
-    <div ref={caixaRef} className="h-full w-full px-1">
+    <div ref={caixaRef} className="relative h-full w-full px-1">
       {instantes < 2 ? (
         <div className="flex h-full flex-col items-center justify-center gap-0.5 px-3 text-center">
           <p className="font-mono text-[13px] font-bold tracking-wider text-[var(--texto-fraco)]">
@@ -305,10 +367,54 @@ export function Evolucao({
       ) : (
         <>
           <svg ref={svgRef} className="h-[calc(100%-16px)] w-full" />
-          <p className="text-center text-[11px] text-[var(--texto-fraco)]">
-            eixo: horário de totalização do TSE ({horario(pontos[0]?.totalizado_em)} →{" "}
-            {horario(pontos.at(-1)?.totalizado_em)})
-          </p>
+
+          {/* Explicação do achado sob o ponteiro.
+              Ancorada no rodapé e não flutuando junto ao cursor: num painel
+              de parede o ponteiro costuma estar parado, e o texto precisa de
+              um lugar fixo para ser lido sem perseguir o mouse. */}
+          {achado ? (
+            <div
+              className="pointer-events-none absolute inset-x-2 bottom-1 rounded-sm px-2 py-1.5"
+              style={{
+                background: "rgba(3,8,12,.94)",
+                border: `1px solid ${STATUS[achado.classe].cor}`,
+              }}
+            >
+              <p className="flex items-center gap-2 text-[11px] font-bold">
+                <span style={{ color: STATUS[achado.classe].cor }}>
+                  {achado.classe === "DESVIO_ESTATISTICO" ? "▲" : "◆"}{" "}
+                  {STATUS[achado.classe].rotulo}
+                </span>
+                <span className="text-[var(--texto-fraco)]">
+                  {horario(achado.instante)} · {achado.tipo.replace(/_/g, " ")}
+                </span>
+              </p>
+              <p className="mt-1 text-[11px] leading-snug text-[var(--texto)]">
+                {achado.explicacao}
+              </p>
+              {/* A causa benigna sai junto do achado, sempre. */}
+              <p className="mt-1 text-[10px] leading-snug text-[var(--texto-fraco)]">
+                causa comum e inocente: {achado.causas_benignas[0]}
+              </p>
+            </div>
+          ) : (
+            <p className="text-center text-[11px] text-[var(--texto-fraco)]">
+              eixo: horário de totalização do TSE ({horario(pontos[0]?.totalizado_em)} →{" "}
+              {horario(pontos.at(-1)?.totalizado_em)})
+              {(analise?.resumo.total ?? 0) > 0 ? (
+                <>
+                  {" · "}
+                  <a
+                    href="/analise"
+                    className="underline decoration-dotted underline-offset-2 hover:text-[var(--amarelo)]"
+                    style={{ color: STATUS.DESVIO_ESTATISTICO.cor }}
+                  >
+                    {analise?.resumo.total} achado(s) — ver análise
+                  </a>
+                </>
+              ) : null}
+            </p>
+          )}
         </>
       )}
     </div>

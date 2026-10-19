@@ -170,6 +170,54 @@ async function buscar<T>(endereco: string): Promise<T> {
   return resposta.json() as Promise<T>;
 }
 
+/** Um lote da apuração: o que entrou entre duas leituras. Cálculo nosso. */
+export type BlocoAnalise = {
+  snapshot_id: number;
+  inicio: string;
+  fim: string;
+  duracao_s: number;
+  secoes: number;
+  votos: number;
+  por_candidato: Record<string, number>;
+  fracao_por_candidato: Record<string, number>;
+  secoes_por_minuto: number;
+  votos_por_secao: number;
+};
+
+/**
+ * Um achado da detecção de padrão.
+ *
+ * `causas_benignas` viaja junto do achado de propósito: quem lê "desvio
+ * estatístico" precisa ler, no mesmo olhar, que desvio tem causa comum e
+ * inocente. Nenhuma tela deve exibir o achado sem elas por perto.
+ */
+export type EventoAnalise = {
+  tipo: string;
+  classe: "NORMAL" | "ATENCAO" | "DESVIO_ESTATISTICO";
+  score: number;
+  explicacao: string;
+  snapshot_id: number;
+  instante: string;
+  parametros: Record<string, unknown>;
+  versao: string;
+  causas_benignas: string[];
+};
+
+export type AnaliseResposta = {
+  origem: "analise";
+  eleicao: number;
+  cargo: number;
+  abrangencia: string;
+  blocos: BlocoAnalise[];
+  eventos: EventoAnalise[];
+  resumo: {
+    total: number;
+    por_classe: Record<string, number>;
+    por_tipo: Record<string, number>;
+    versao: string;
+  };
+};
+
 export function criarApi(amb: Ambiente) {
   return {
     ambiente: amb,
@@ -179,6 +227,8 @@ export function criarApi(amb: Ambiente) {
     timeline: (limite = 2000) =>
       buscar<PontoTimeline[]>(montar(amb, "/oficial/timeline", `limite=${limite}`)),
     status: () => buscar<StatusColeta>(montar(amb, "/oficial/status")),
+    analise: (limite = 2000) =>
+      buscar<AnaliseResposta>(montar(amb, "/analise/padrao", `limite=${limite}`)),
   };
 }
 
