@@ -129,14 +129,29 @@ def _classe_por_escore(z: float) -> Classe | None:
     return None
 
 
+#: Lotes recentes que formam a referencia de cada ponto.
+#:
+#: Janela MOVEL, e nao todo o historico. Descoberto rodando os detectores
+#: contra o 1o turno real de 2026: o ritmo de chegada acelera de 9 para 110
+#: secoes por minuto na primeira hora, e comparar as 18h com a mediana desde
+#: as 17h fazia a rampa inicial parecer anomalia -- sete achados seguidos,
+#: todos descrevendo a apuracao comecando normalmente.
+#:
+#: Ritmo tem tendencia por construcao: sobe, estabiliza e cai. Referencia que
+#: acumula desde o inicio briga com essa estrutura em vez de medir desvio
+#: dentro dela. A janela movel mede o ponto contra o que acabou de acontecer,
+#: que e a pergunta certa: "este lote destoa dos que vieram agora?".
+JANELA_RECENTE = 40
+
+
 def _janela(blocos: list[Bloco], i: int) -> list[Bloco]:
-    """Historico ate o bloco `i`, exclusivo.
+    """Os `JANELA_RECENTE` lotes antes de `i`, exclusivo.
 
     Exclusivo de proposito: incluir o proprio ponto na referencia que o julga
     atenua o desvio dele, e o efeito cresce quanto maior o desvio -- o
     detector ficaria mais cego justamente nos casos extremos.
     """
-    return blocos[:i]
+    return blocos[max(0, i - JANELA_RECENTE) : i]
 
 
 CAUSAS_COMPOSICAO = (
