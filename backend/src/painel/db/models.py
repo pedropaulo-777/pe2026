@@ -221,3 +221,65 @@ class CandidateResult(Base):
     __table_args__ = (
         UniqueConstraint("snapshot_id", "numero", name="uq_cand_snapshot"),
     )
+
+
+class BoletimMinuto(Base):
+    """Recebimento de boletins de urna, agregado por minuto e por UF.
+
+    **Nao e a apuracao.** Vem dos dados abertos do TSE, publicados depois do
+    pleito, e mede outro relogio: `DT_BU_RECEBIDO` e o instante em que o
+    boletim CHEGOU a totalizacao, nao o instante em que o resultado foi
+    totalizado e divulgado. As duas curvas sao parecidas e nao sao a mesma --
+    e a diferenca entre elas e justamente o que vale comparar.
+
+    Por isso vive em tabela propria e nunca alimenta `snapshots`,
+    `national_results` ou `state_results`. Dado de origem diferente, relogio
+    diferente e momento de publicacao diferente nao se misturam com a coleta
+    ao vivo; qualquer leitura que una os dois tem de ser explicita.
+
+    A granularidade e o minuto porque e onde o dado para de ser identificavel:
+    por secao, cada linha aponta um grupo pequeno de eleitores. Minuto por UF
+    agrega o suficiente para a serie temporal sem guardar o caminho de volta.
+    """
+
+    __tablename__ = "bu_minutos"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+    eleicao: Mapped[int] = mapped_column(Integer, index=True)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer, index=True)
+    uf: Mapped[str] = mapped_column(String(2), index=True)
+
+    #: Minuto de `DT_BU_RECEBIDO`, truncado. Horario de Brasilia, como o TSE
+    #: publica -- gravado sem fuso para nao sugerir conversao que nao fizemos.
+    minuto: Mapped[datetime] = mapped_column(DateTime(timezone=False), index=True)
+
+    #: Secoes cujo boletim chegou neste minuto.
+    secoes: Mapped[int] = mapped_column(Integer, default=0)
+    aptos: Mapped[int] = mapped_column(BigInteger, default=0)
+    comparecimento: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    votos_nominais: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_brancos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_nulos: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    #: Votos por numero de candidato neste minuto.
+    por_candidato: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+    #: Arquivo de origem e o SHA-512 PUBLICADO PELO TSE, conferido no
+    #: download. E a rastreabilidade que a regra de ouro do projeto exige: o
+    #: dado derivado aponta para o bruto de onde saiu, e para a prova de que
+    #: aquele bruto e o que o TSE publicou.
+    arquivo: Mapped[str] = mapped_column(String(128))
+    sha512: Mapped[str] = mapped_column(String(128))
+    processado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "eleicao", "turno", "cargo", "uf", "minuto", name="uq_bu_minuto"
+        ),
+        Index("ix_bu_serie", "eleicao", "turno", "cargo", "minuto"),
+    )
