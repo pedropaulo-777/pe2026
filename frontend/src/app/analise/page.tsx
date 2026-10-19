@@ -9,6 +9,11 @@ import { Origem } from "@/components/Origem";
 import { STATUS } from "@/components/noc/FlagsDeAnalise";
 import { CompostoDosLotes } from "@/components/analise/CompostoDosLotes";
 import { RelevoDosLotes } from "@/components/analise/RelevoDosLotes";
+import {
+  RitmoDeChegada,
+  TamanhoContraComposicao,
+  TamanhoDosLotes,
+} from "@/components/analise/MaisGraficos";
 
 /**
  * Análise detalhada da apuração.
@@ -151,6 +156,33 @@ export default function PaginaAnalise() {
                 />
               </div>
               <Legenda numeros={numeros} />
+            </Secao>
+
+            <div className="mb-5 grid gap-5 lg:grid-cols-2">
+              <Secao
+                titulo="RITMO DE CHEGADA"
+                nota="seções por minuto — onde a apuração correu e onde parou"
+              >
+                <RitmoDeChegada blocos={dados.blocos} />
+              </Secao>
+
+              <Secao
+                titulo="TAMANHO DOS LOTES"
+                nota="quantos lotes de cada tamanho — lote pequeno tem composição instável por construção, e isso explica boa parte dos desvios"
+              >
+                <TamanhoDosLotes blocos={dados.blocos} />
+              </Secao>
+            </div>
+
+            <Secao
+              titulo="TAMANHO CONTRA COMPOSIÇÃO"
+              nota="cada ponto é um lote; os marcados em âmbar têm achado. Ponto alto e à esquerda é lote pequeno com composição esquisita — o caso mais comum e mais inocente. O que pede conferência é o ponto fora na vertical E longe na horizontal"
+            >
+              <TamanhoContraComposicao
+                blocos={dados.blocos}
+                eventos={dados.eventos}
+                numeros={numeros}
+              />
             </Secao>
 
             <Secao

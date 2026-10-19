@@ -10,6 +10,7 @@ import { useNacional } from "@/hooks/useNacional";
 import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
+import { BarrasVoto3D, useFotos } from "@/components/noc/BarrasVoto3D";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import {
   AbaDeLideranca,
@@ -36,6 +37,7 @@ function Esperando({ texto }: { texto: string }) {
 export default function Painel() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
   const [geo, setGeo] = useState<Geo | null>(null);
+  const fotos = useFotos();
   const [selecionada, setSelecionada] = useState<string | null>(null);
 
   const { resultado, ufs, status, conectado, semDados, erro } =
@@ -196,13 +198,36 @@ export default function Painel() {
             E o unico painel cuja leitura depende de area: duas series a um
             ponto percentual de distancia precisam de altura para se separar e
             de largura para mostrar os degraus de cada bloco. */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Moldura
             titulo="EVOLUÇÃO PERCENTUAL"
             origem="calculo"
             className="min-h-0 flex-1"
           >
             <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
+          </Moldura>
+
+          {/* Divisão horizontal: a evolução responde "como chegamos até
+              aqui"; as barras respondem "onde estamos agora". Duas perguntas
+              diferentes, empilhadas porque ambas são leitura de tempo e de
+              distância, e o olho desce de uma para a outra sem atravessar a
+              tela. */}
+          <Moldura
+            titulo="VOTOS POR CANDIDATO"
+            origem="oficial"
+            altura={214}
+            raios={false}
+            corpoClassName="overflow-hidden"
+          >
+            {resultado ? (
+              <BarrasVoto3D
+                candidatos={resultado.candidatos}
+                fotos={fotos}
+                eleito={ladosDoCabo(resultado).eleito}
+              />
+            ) : (
+              <Esperando texto="sem dado" />
+            )}
           </Moldura>
         </div>
 
