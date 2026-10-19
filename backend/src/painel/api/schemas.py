@@ -160,3 +160,64 @@ class StatusColeta(_Base):
     #: julgar atraso: um limiar fixo acusaria falha durante operacao normal
     #: sempre que o intervalo ocioso fosse maior que esse limiar.
     intervalo_coleta_s: int
+
+
+# ───────────────────────────────── camada de analise
+
+
+class BlocoAnalise(_Base):
+    """Um lote de votos entre duas leituras. Calculo nosso, nao dado do TSE.
+
+    As fracoes saem como `float`, e nao `Decimal`, de proposito: o
+    serializador do projeto formata todo `Decimal` com duas casas, que e a
+    precisao em que o TSE publica percentual. Aqui nao ha percentual
+    publicado -- e medida nossa, e duas casas achatariam a serie que o grafico
+    desenha.
+    """
+
+    snapshot_id: int
+    inicio: datetime
+    fim: datetime
+    duracao_s: float
+    secoes: int
+    votos: int
+    por_candidato: dict[str, int]
+    fracao_por_candidato: dict[str, float]
+    secoes_por_minuto: float
+    votos_por_secao: float
+
+
+class EventoAnalise(_Base):
+    """Um achado da deteccao de padrao.
+
+    `causas_benignas` nao e enfeite: viaja junto do achado porque quem le
+    "desvio estatistico" precisa ler, no mesmo olhar, que desvio tem causa
+    comum e inocente.
+    """
+
+    tipo: str
+    classe: str
+    score: float
+    explicacao: str
+    snapshot_id: int
+    instante: datetime
+    parametros: dict
+    versao: str
+    causas_benignas: list[str]
+
+
+class AnaliseResposta(_Base):
+    """Resposta de `/analise/padrao`.
+
+    `origem` e `analise`, nunca `oficial`: a especificacao (§17) exige a
+    distincao, e e aqui que ela mais importa -- esta e a unica parte do painel
+    que interpreta em vez de reproduzir.
+    """
+
+    origem: str = "analise"
+    eleicao: int
+    cargo: int
+    abrangencia: str
+    blocos: list[BlocoAnalise]
+    eventos: list[EventoAnalise]
+    resumo: dict

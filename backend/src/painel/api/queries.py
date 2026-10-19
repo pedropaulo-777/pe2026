@@ -12,6 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from painel.api import schemas
+from painel.analise import anomalias
+from painel.analise import blocos as blocos_mod
 from painel.config import get_settings
 from painel.db.models import (
     CandidateResult,
@@ -418,4 +420,107 @@ def status_coleta(
         desfechos_ultima_hora=desfechos,
         snapshots_total=session.scalar(do_pleito(select(func.count(Snapshot.id)))) or 0,
         intervalo_coleta_s=get_settings().tse_poll_interval_s,
+    )
+
+
+def analise_de_padrao(
+    session: Session,
+    eleicao: int,
+    cargo: int,
+    abrangencia: str = "br",
+    limite: int = 2000,
+) -> schemas.AnaliseResposta:
+    """Monta os blocos da serie e roda os detectores sobre eles.
+
+    Le os mesmos snapshots da timeline, acrescidos das secoes totalizadas --
+    que a timeline nao precisa e a analise de ritmo precisa.
+
+    O limite e alto de proposito: a deteccao de degrau compara janelas de
+    quinze lotes de cada lado, e uma janela curta demais nao chega a formar o
+    historico minimo. Cortar a serie aqui cegaria o detector.
+    """
+    snapshots = list(
+        session.scalars(
+            consulta_ultimos_snapshots(eleicao, cargo, abrangencia, limite)
+        )
+    )
+    snapshots.reverse()
+    if not snapshots:
+        return schemas.AnaliseResposta(
+            eleicao=eleicao, cargo=cargo, abrangencia=abrangencia,
+            blocos=[], eventos=[], resumo=anomalias.resumo([]),
+        )
+
+    ids = [s.id for s in snapshots]
+    totais: dict[int, object] = {
+        linha.snapshot_id: linha
+        for linha in session.scalars(
+            select(NationalResult).where(NationalResult.snapshot_id.in_(ids))
+        )
+    }
+    totais.update(
+        {
+            linha.snapshot_id: linha
+            for linha in session.scalars(
+                select(StateResult).where(StateResult.snapshot_id.in_(ids))
+            )
+        }
+    )
+
+    votos: dict[int, dict[str, int]] = {}
+    for cand in session.scalars(
+        select(CandidateResult).where(CandidateResult.snapshot_id.in_(ids))
+    ):
+        votos.setdefault(cand.snapshot_id, {})[cand.numero] = cand.votos
+
+    leituras = [
+        blocos_mod.Leitura(
+            snapshot_id=s.id,
+            totalizado_em=s.totalizado_em,
+            secoes_totalizadas=totais[s.id].secoes_totalizadas,
+            votos_validos=totais[s.id].votos_validos,
+            por_candidato=votos.get(s.id, {}),
+        )
+        for s in snapshots
+        if s.id in totais
+    ]
+
+    serie = blocos_mod.montar(leituras)
+    eventos = anomalias.analisar(serie)
+    numeros = blocos_mod.candidatos_relevantes(serie)
+
+    return schemas.AnaliseResposta(
+        eleicao=eleicao,
+        cargo=cargo,
+        abrangencia=abrangencia,
+        blocos=[
+            schemas.BlocoAnalise(
+                snapshot_id=b.snapshot_id,
+                inicio=b.inicio,
+                fim=b.fim,
+                duracao_s=b.duracao_s,
+                secoes=b.secoes,
+                votos=b.votos,
+                por_candidato=b.por_candidato,
+                fracao_por_candidato={n: b.fracao(n) for n in numeros},
+                secoes_por_minuto=b.secoes_por_minuto,
+                votos_por_secao=b.votos_por_secao,
+            )
+            for b in serie
+        ],
+        eventos=[
+            schemas.EventoAnalise(
+                tipo=e.tipo,
+                classe=e.classe.value,
+                score=e.score,
+                explicacao=e.explicacao,
+                snapshot_id=e.snapshot_id,
+                instante=e.instante,
+                parametros=e.parametros,
+                versao=e.versao,
+                causas_benignas=list(e.causas_benignas),
+            )
+            for e in eventos
+        ],
+        resumo=anomalias.resumo(eventos),
     )

@@ -4,7 +4,7 @@ Os caminhos sao separados por natureza do dado, nao por conveniencia:
 
 * `/oficial/*`  -- apenas numeros do TSE, mais calculos nossos isolados sob a
   chave `derivado` de cada resposta.
-* `/analise/*`  -- interpretacao estatistica. Ainda nao implementado.
+* `/analise/*`  -- interpretacao estatistica. Nunca e resultado oficial.
 * `/projecao/*` -- simulacoes. Ainda nao implementado.
 
 Um cliente que consome apenas `/oficial/*` nunca recebe interpretacao
@@ -159,6 +159,35 @@ async def linha_do_tempo(
 ) -> list[schemas.PontoTimeline]:
     padrao_eleicao, padrao_cargo = _contexto()
     return queries.timeline(
+        session,
+        eleicao or padrao_eleicao,
+        cargo or padrao_cargo,
+        abrangencia.lower(),
+        limite,
+    )
+
+
+@app.get(
+    "/analise/padrao",
+    response_model=schemas.AnaliseResposta,
+    tags=["analise"],
+)
+async def analise_padrao(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+    abrangencia: str = Query(default="br"),
+    limite: int = Query(default=2000, le=10000),
+) -> schemas.AnaliseResposta:
+    """Blocos da apuracao e os achados da deteccao de padrao.
+
+    **Nao e resultado oficial.** A resposta sai com `origem: "analise"`, e
+    cada achado carrega as causas benignas do seu tipo. Nada aqui afirma
+    irregularidade: os eventos dizem que um lote destoa dos anteriores, e
+    lote que destoa tem causas comuns e inocentes.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.analise_de_padrao(
         session,
         eleicao or padrao_eleicao,
         cargo or padrao_cargo,
