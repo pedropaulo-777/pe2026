@@ -450,6 +450,42 @@ O módulo se recusa a classificar quando o conjunto não satisfaz as premissas
 
 **Nunca apresentar saída de Benford como indício de irregularidade.**
 
+## Dados de urna (boletins) dos dados abertos
+
+Outro conjunto, outro relógio. `DT_BU_RECEBIDO` é quando o boletim **chegou**
+à totalização; `totalizado_em`, da divulgação, é quando o resultado foi
+totalizado e publicado. Vai para `bu_minutos` e **nunca** para `snapshots`.
+
+Fonte: `dadosabertos.tse.jus.br`, dataset `resultados-2026-boletim-de-urna`.
+Cada zip tem um `.sha512` publicado ao lado, conferido no download.
+
+```bash
+cd /home/pp/pe2026/backend
+./.venv/bin/python tools/bu_abertos.py --ufs RR,AC      # algumas
+./.venv/bin/python tools/bu_abertos.py --todas          # as 28, ~6 GB
+```
+
+O CSV é lido **em fluxo** de dentro do zip. SP sozinho tem 1,33 GB comprimido
+e os CSVs somam dezenas de GB descompactados — extrair não cabe no disco. Sem
+`--manter`, cada zip é apagado depois de processado.
+
+Comparativo com o que a coleta registrou:
+
+```bash
+./.venv/bin/python tools/comparar_bu.py --detectores
+```
+
+### O que isso resolveu
+
+A coleta do 1º turno começou em **06/10**, dois dias depois do pleito
+(**04/10**), e a divulgação do TSE não arquiva histórico — cada arquivo é
+sobrescrito. O banco tem **um** snapshot nacional, de 05/10 às 12:51, e
+nenhuma curva. Os boletins devolvem a curva da noite.
+
+Isso dá aos detectores de anomalia uma noite de eleição real para rodar. Até
+aqui eles só tinham visto série sintética, que serve para não disparar com
+ruído e não serve para saber como se comportam diante da textura verdadeira.
+
 ## 5. Durante a apuração
 
 A cada 15–20 minutos:
