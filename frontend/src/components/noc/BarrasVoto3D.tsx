@@ -51,52 +51,57 @@ export function BarrasVoto3D({
   if (dois.length === 0) return null;
 
   return (
-    <div className="relative h-full w-full">
-      <Canvas
-        camera={{ position: [1.6, 3.1, 11.4], fov: 34 }}
-        dpr={[1, 2]}
-        gl={{ antialias: true }}
-      >
-        <color attach="background" args={["#03080c"]} />
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[6, 10, 8]} intensity={1.15} />
-        <directionalLight position={[-8, 4, -6]} intensity={0.4} color="#58a6ff" />
-
-        <Piso />
-
-        {dois.map((c, i) => (
-          <Barra
-            key={c.numero}
-            candidato={c}
-            foto={fotos[c.numero]?.foto}
-            fracao={c.votos / maior}
-            y={i === 0 ? 1.15 : -1.15}
-            eleito={eleito === c.numero}
-          />
-        ))}
-
-        <Deriva />
-      </Canvas>
-
-      {/* Números em HTML, não na cena. Texto em perspectiva fica ilegível, e
-          o número é a informação — a cena é a comparação. */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-center gap-6 px-4">
+    // Coluna de números À ESQUERDA, cena à direita. A primeira versão punha
+    // os números numa camada sobre todo o canvas e eles caíam EM CIMA das
+    // barras -- o número ficava ilegível e a barra também. Separar em
+    // colunas resolve na raiz: nada se sobrepõe, e o número continua em HTML,
+    // que é onde texto fica nítido.
+    <div className="flex h-full w-full">
+      <div className="flex w-[168px] shrink-0 flex-col justify-center gap-5 pl-3">
         {dois.map((c) => (
-          <div key={c.numero} className="flex items-baseline gap-3">
-            <span
-              className="font-mono text-[26px] font-bold leading-none"
+          <div key={c.numero}>
+            <p
+              className="font-mono text-[25px] font-bold leading-none"
               style={{ color: corCandidato(c.numero).forte }}
             >
               {percentual(c.percentual)}
-            </span>
-            <span className="font-mono text-[13px] text-[var(--texto)]">
+            </p>
+            <p className="mt-1 font-mono text-[12px] leading-none text-[var(--texto)]">
               {inteiro(c.votos)}
-            </span>
-            <span className="truncate text-[11px] text-[var(--texto-fraco)]">
+            </p>
+            <p className="mt-1 truncate text-[10px] leading-none text-[var(--texto-fraco)]">
               {nomeExibicao(c.numero, c.nome)}
-            </span>
+            </p>
           </div>
         ))}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <Canvas
+          camera={{ position: [0.4, 2.6, 10.6], fov: 36 }}
+          dpr={[1, 2]}
+          gl={{ antialias: true }}
+        >
+          <color attach="background" args={["#03080c"]} />
+          <ambientLight intensity={0.7} />
+          <directionalLight position={[6, 10, 8]} intensity={1.15} />
+          <directionalLight position={[-8, 4, -6]} intensity={0.4} color="#58a6ff" />
+
+          <Piso />
+
+          {dois.map((c, i) => (
+            <Barra
+              key={c.numero}
+              candidato={c}
+              foto={fotos[c.numero]?.foto}
+              fracao={c.votos / maior}
+              y={i === 0 ? 1.25 : -1.25}
+              eleito={eleito === c.numero}
+            />
+          ))}
+
+          <Deriva />
+        </Canvas>
       </div>
     </div>
   );
@@ -140,7 +145,7 @@ function Barra({
   return (
     <group position={[0, y, 0]}>
       <mesh ref={barra}>
-        <boxGeometry args={[1, 0.86, 0.86]} />
+        <boxGeometry args={[1, 1.1, 0.9]} />
         <meshStandardMaterial
           color={cor}
           emissive={eleito ? "#f3c22b" : cor}
@@ -152,8 +157,8 @@ function Barra({
 
       {/* Trilho até o fim da escala: mostra o quanto FALTA para o maior, que
           a barra sozinha não diz. */}
-      <mesh position={[ORIGEM + COMPRIMENTO / 2, 0, -0.46]}>
-        <boxGeometry args={[COMPRIMENTO, 0.86, 0.02]} />
+      <mesh position={[ORIGEM + COMPRIMENTO / 2, 0, -0.48]}>
+        <boxGeometry args={[COMPRIMENTO, 1.1, 0.02]} />
         <meshBasicMaterial color="#0d1b24" />
       </mesh>
 
@@ -177,11 +182,14 @@ function Retrato({
 }) {
   const borda = eleito ? "#f3c22b" : cor;
   return (
-    <group position={[0.78, 0, 0]}>
-      {/* Moldura atrás do retrato, levemente maior: dá a borda sem precisar
-          desenhar contorno no material da foto. */}
-      <mesh position={[0, 0, -0.03]}>
-        <boxGeometry args={[1.26, 1.56, 0.06]} />
+    <group position={[0.72, 0, 0]}>
+      {/* Moldura ATRÁS do retrato, com profundidade real e afastada dele.
+          A versão anterior punha a foto em z=0 e a face frontal da moldura
+          também em z=0: coplanares, o renderizador decidia a cada quadro
+          qual ficava na frente e a imagem piscava. Isto é z-fighting, e a
+          correção é separar em profundidade, não ajustar material. */}
+      <mesh position={[0, 0, -0.08]}>
+        <boxGeometry args={[1.1, 1.38, 0.12]} />
         <meshStandardMaterial
           color={borda}
           emissive={borda}
@@ -193,14 +201,14 @@ function Retrato({
       {foto ? (
         <TexturaDaFoto url={foto} />
       ) : (
-        <mesh>
-          <planeGeometry args={[1.16, 1.46]} />
+        <mesh position={[0, 0, 0.02]}>
+          <planeGeometry args={[1, 1.26]} />
           <meshBasicMaterial color="#0d1b24" />
         </mesh>
       )}
-      {/* Número do candidato, na base da moldura. */}
-      <mesh position={[0, -0.86, 0.02]}>
-        <planeGeometry args={[1.26, 0.26]} />
+      {/* Faixa do número, à frente de tudo e com folga própria. */}
+      <mesh position={[0, -0.76, 0.06]}>
+        <planeGeometry args={[1.1, 0.2]} />
         <meshBasicMaterial color={borda} />
       </mesh>
     </group>
@@ -218,9 +226,21 @@ function TexturaDaFoto({ url }: { url: string }) {
   const textura = useLoader(THREE.TextureLoader, url);
   textura.colorSpace = THREE.SRGBColorSpace;
   return (
-    <mesh>
-      <planeGeometry args={[1.16, 1.46]} />
-      <meshBasicMaterial map={textura} toneMapped={false} />
+    // z=0.02 à frente da face da moldura, que termina em -0.02. A folga é
+    // pequena de propósito -- grande demais e o retrato descola da moldura
+    // quando a câmera deriva de lado.
+    <mesh position={[0, 0, 0.02]}>
+      <planeGeometry args={[1, 1.26]} />
+      <meshBasicMaterial
+        map={textura}
+        toneMapped={false}
+        // Empurra a profundidade do fragmento para longe do plano vizinho.
+        // Cinto e suspensório: a separação geométrica já resolve, mas a
+        // câmera deriva e ângulo rasante volta a aproximar os planos.
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+      />
     </mesh>
   );
 }
@@ -251,8 +271,8 @@ function Piso() {
 function Deriva() {
   useFrame(({ camera, clock }) => {
     const t = clock.elapsedTime;
-    camera.position.x = 1.6 + Math.sin(t * 0.22) * 0.5;
-    camera.position.y = 3.1 + Math.sin(t * 0.17) * 0.22;
+    camera.position.x = 0.4 + Math.sin(t * 0.22) * 0.45;
+    camera.position.y = 2.6 + Math.sin(t * 0.17) * 0.2;
     camera.lookAt(0, 0, 0);
   });
   return null;

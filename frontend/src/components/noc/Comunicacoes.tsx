@@ -51,8 +51,17 @@ export function Comunicacoes({
 }) {
   const [geracao, setGeracao] = useState(0);
   const [dim, setDim] = useState({ w: 1920, h: 1080 });
+  // Só desenha depois de montar.
+  //
+  // As rotas são sorteadas com `Math.random()`, então o servidor e o cliente
+  // produziam traços diferentes e o React derrubava a árvore inteira com
+  // "hydration failed" a cada carregamento -- remontando o painel todo por
+  // causa de uma decoração de fundo. Adiar para depois da montagem resolve
+  // na origem: o servidor não desenha nada, e não há o que divergir.
+  const [montado, setMontado] = useState(false);
 
   useEffect(() => {
+    setMontado(true);
     const medir = () => setDim({ w: window.innerWidth, h: window.innerHeight });
     medir();
     window.addEventListener("resize", medir);
@@ -108,6 +117,10 @@ export function Comunicacoes({
       };
     });
   }, [dim, geracao, qtdFeixes]);
+
+  // Servidor não desenha: é decoração, e não há nada a perder no primeiro
+  // quadro. O que se ganha é a árvore não ser remontada a cada carregamento.
+  if (!montado) return null;
 
   return (
     <svg
