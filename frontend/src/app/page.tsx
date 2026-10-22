@@ -90,6 +90,13 @@ export default function Painel() {
               real" ali faz uma tela histórica parecer uma apuração em curso,
               que foi exatamente a leitura que a crítica externa fez do 1º
               turno — e ela estava certa. */}
+          {/* Os dois indicadores dizem o que está acontecendo DE FATO, e
+              isso depende do ambiente e do estado da apuração.
+
+              No ensaio não há tempo real nem coleta do TSE: há um servidor
+              sintético gerando lotes e um coletor lendo esse servidor. Dizer
+              "tempo real" ali é verdadeiro sobre o transporte e falso sobre o
+              que importa — a origem do número. */}
           {resultado?.final ? (
             <span className="flex items-center gap-1.5 text-[var(--texto-fraco)]">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--azul-claro)]" />
@@ -98,13 +105,19 @@ export default function Painel() {
           ) : (
             <Indicador
               ok={conectado}
-              rotuloOk="TEMPO REAL"
+              rotuloOk={ambiente.sintetico ? "SIMULAÇÃO EM EXECUÇÃO" : "TEMPO REAL"}
               rotuloFalha="RECONECTANDO"
             />
           )}
           <Indicador
             ok={!!status?.ultima_coleta}
-            rotuloOk={resultado?.final ? "COLETOR ATIVO" : "COLETA ATIVA"}
+            rotuloOk={
+              ambiente.sintetico
+                ? "GERAÇÃO DE DADOS ATIVA"
+                : resultado?.final
+                  ? "COLETOR ATIVO"
+                  : "COLETA ATIVA"
+            }
             rotuloFalha="COLETA SEM REGISTRO"
           />
           <span className="text-[var(--texto-fraco)]">
