@@ -412,3 +412,182 @@ pre {
   outline: 2px solid var(--alt-acento);
   outline-offset: 2px;
 }
+
+/*
+ * ══ Pele alternativa: linguagem ClickHouse ═════════════════════════════
+ *
+ * MESMO painel, MESMO layout, MESMO comportamento — só a pele muda. Vive
+ * sob `.ch`, então o painel que vai ao ar no dia 25 não é tocado por nada
+ * daqui; se a proposta for aprovada, aplicar vira trocar uma classe.
+ *
+ * A direção vem de duas fontes que, no essencial, concordam:
+ *
+ * - A disciplina das skills de UX: profundidade por borda antes de sombra,
+ *   nada de vidro fosco, gradiente multicor ou ornamento decorativo, piso de
+ *   corpo legível, um acento só para o que é interativo.
+ * - A referência ClickHouse (awesome-design-md-site): preto puro, bordas
+ *   carvão, Inter, acento Neon Volt, cantos de 4/8px, rótulos estruturais em
+ *   caixa alta com tracking, e "se parecer suave, arredondado, pastel,
+ *   envidraçado ou editorial, está fora do estilo".
+ *
+ * Divergem num ponto, e a referência ganha por ser a direção que o projeto
+ * pediu: ela usa peso 900 nos números de display, e a skill limita a 600. Num
+ * painel de parede o peso alto nos números grandes se justifica pela
+ * distância de leitura — a hierarquia aqui já é feita por tamanho, que é o
+ * que a regra da skill protege.
+ *
+ * O que esta pele REMOVE, item a item: o halo externo em volta de tudo, os
+ * cantos em colchete, o pulso correndo na borda, a varredura, o desfoque de
+ * fundo, a grade de pontos e os feixes decorativos do fundo. Nada disso é
+ * informação, e cada um consome contraste que os números precisam.
+ */
+.ch {
+  /* Superfície e borda — toda a profundidade sai daqui. */
+  --fundo: #000000;
+  --cartao: #0a0a0a;
+  --cartao-interno: #141414;
+  --borda: rgba(65, 65, 65, 0.8);
+  --borda-viva: rgba(65, 65, 65, 0.8);
+
+  /* Acento único. Neon Volt carrega o que é ativo e o que exige atenção. */
+  --azul: #faff69;
+  --azul-claro: #faff69;
+  --amarelo: #faff69;
+
+  /* Verde continua reservado a saúde e totalização, agora na escala da
+     referência: Forest Green é cor de ação secundária, não enfeite. */
+  --verde: #166534;
+  --verde-claro: #4ade80;
+
+  --texto: #ffffff;
+  --texto-fraco: #a0a0a0;
+
+  --trilho: #141414;
+  --trilho-borda: rgba(65, 65, 65, 0.8);
+
+  --aviso-fundo: #141414;
+  --aviso-borda: #faff69;
+  --aviso-texto: #faff69;
+
+  font-feature-settings: normal;
+}
+
+/* Sem grade de pontos e sem feixes de fundo: ruído que disputa contraste. */
+.ch .grade-noc { background-image: none !important; }
+.ch .grade-noc > svg[aria-hidden="true"]:first-of-type { display: none !important; }
+
+/*
+ * Painel: fill sólido, borda carvão, canto de 4px. Sem translucidez, sem
+ * desfoque, sem colchete nos cantos — containment faz o trabalho que o
+ * ornamento fazia.
+ */
+.ch .moldura {
+  background: #0a0a0a !important;
+  border: 1px solid var(--borda) !important;
+  border-radius: 4px;
+  backdrop-filter: none !important;
+}
+.ch .moldura::before,
+.ch .moldura::after { display: none !important; }
+
+/* Pulsos de borda e varredura saem. */
+.ch .raio-borda { display: none !important; }
+.ch .varredura::after { display: none !important; }
+
+/*
+ * Nenhum brilho externo, em lugar nenhum.
+ *
+ * É a regra que mais muda a tela. O painel atual tem halo em volta da barra
+ * de totalização, da aba, do selo, das fotos, das linhas do mapa e dos voos.
+ * Quando tudo brilha, brilho deixa de ser sinal.
+ */
+.ch [style*="box-shadow"],
+.ch .moldura,
+.ch .moldura * { box-shadow: none !important; }
+
+/* Filtros de brilho do SVG (mapa, ligação, voos). */
+.ch svg [filter] { filter: none !important; }
+
+/*
+ * Tipografia: Inter para tudo, rótulos estruturais em caixa alta com
+ * tracking, números de display pesados. O mono fica só onde é tabular.
+ */
+.ch h1,
+.ch h2 {
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+.ch .font-mono {
+  font-family: var(--fonte-sans), system-ui, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* Números grandes ganham o peso da referência. */
+.ch .font-mono[class*="text-[2"],
+.ch .font-mono[class*="text-[3"],
+.ch .font-mono[class*="text-[4"] { font-weight: 800; }
+
+/*
+ * Piso de corpo legível: nada abaixo de 12px, que é a regra da skill e o
+ * que uma tela de parede pede. Os rótulos de 9 e 10px do painel sobem.
+ */
+.ch [class*="text-[8px]"],
+.ch [class*="text-[9px]"],
+.ch [class*="text-[10px]"],
+.ch [class*="text-[11px]"] {
+  font-size: 12px !important;
+  line-height: 1.4;
+}
+
+/* Cantos: 4px no geral, 8px nos containers maiores. Nada de pílula. */
+.ch [class*="rounded-full"] { border-radius: 4px !important; }
+.ch [class*="rounded-sm"],
+.ch [class*="rounded-md"] { border-radius: 4px !important; }
+
+/*
+ * Fundo degradê atrás do líder: some.
+ *
+ * Era cor de candidato preenchendo metade da tela. Na linguagem da
+ * referência a cor vive em marca e preenchimento de barra, não em plano de
+ * fundo — e sem ele sobra contraste para a corda, que é onde a proporção
+ * realmente se lê.
+ */
+.ch [style*="linear-gradient"][class*="absolute inset-y-0"] { display: none !important; }
+
+/* Botões e abas: cápsula com contorno; o ativo recebe fill sólido. */
+.ch button { border-radius: 4px; }
+
+.ch :focus-visible {
+  outline: 2px solid #faff69;
+  outline-offset: 2px;
+}
+
+/*
+ * Ajustes de encaixe da pele.
+ *
+ * Subir o piso de corpo de 9 para 12px não é gratuito: os rótulos foram
+ * dimensionados para caber em caixas estreitas, e o texto maior transborda.
+ * Corrigir isso faz parte da proposta — não adianta exigir corpo legível e
+ * deixar o título em duas linhas por cima do conteúdo.
+ */
+
+/* Tracking menor nos rótulos estruturais: a referência pede caixa alta com
+   espaçamento, mas 0,18em a 12px estoura a coluna de 300px. 0,08em mantém o
+   caráter e cabe. */
+.ch .moldura > header h2 { letter-spacing: 0.08em; white-space: nowrap; }
+
+/* A coluna da direita NÃO é alargada.
+   Foi a primeira tentativa, e ela quebrou a tela: a coluna é `shrink-0`, e o
+   container do mapa ao lado não tem `min-w-0` — sem isso um item flex não
+   encolhe abaixo do conteúdo, então os 48px extras viraram rolagem
+   horizontal e o painel deixou de caber na tela. O título cabe pelo
+   tracking menor; a largura fica como está. */
+
+/* Cabeçalho do painel com mais respiro vertical, porque o rótulo cresceu. */
+.ch .moldura > header { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+
+/* Alturas fixas que o corpo maior não comporta mais.
+   A de 112px foi calculada para rótulos de 8px; a 12px o cabeçalho encosta
+   no conteúdo. Ajuste pontual e explícito, em vez de espremer o texto de
+   volta — era justamente o texto espremido que esta pele veio corrigir. */
+.ch section[style*="height: 112px"] { height: 138px !important; }
