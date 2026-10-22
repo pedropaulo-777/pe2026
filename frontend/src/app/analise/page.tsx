@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AMBIENTES, criarApi, type Ambiente, type AnaliseResposta } from "@/lib/api";
 import { horario, inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
-import { Origem } from "@/components/Origem";
+import { Origem, ProvedorDeAmbiente } from "@/components/Origem";
 import { STATUS } from "@/components/noc/FlagsDeAnalise";
 import { CompostoDosLotes } from "@/components/analise/CompostoDosLotes";
 import { RelevoDosLotes } from "@/components/analise/RelevoDosLotes";
@@ -28,6 +28,22 @@ import {
  */
 export default function PaginaAnalise() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
+
+  // Herda o ambiente de quem trouxe até aqui.
+  //
+  // Sem isto, o link "ver análise" no painel simulado abria a análise do 1º
+  // turno oficial -- que não tem série nenhuma --, e a tela respondia "sem
+  // lotes para analisar" como se o problema fosse o dado. Rótulo e ambiente
+  // andam juntos; o endereço também.
+  //
+  // Lido de `window.location` e não de `useSearchParams`, que exige fronteira
+  // de Suspense e tiraria esta página da renderização estática por causa de
+  // um parâmetro opcional.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("amb");
+    const achado = AMBIENTES.find((a) => a.id === id);
+    if (achado) setAmbiente(achado);
+  }, []);
   const [dados, setDados] = useState<AnaliseResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -53,6 +69,7 @@ export default function PaginaAnalise() {
   const achados = (dados?.eventos ?? []).filter((e) => e.classe !== "NORMAL");
 
   return (
+    <ProvedorDeAmbiente sintetico={!!ambiente.sintetico}>
     <main className="min-h-screen bg-[var(--fundo)] text-[var(--texto)]">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--borda)] px-5 py-3">
         <a
@@ -71,7 +88,12 @@ export default function PaginaAnalise() {
             <button
               key={a.id}
               type="button"
-              onClick={() => setAmbiente(a)}
+              onClick={() => {
+                setAmbiente(a);
+                const u = new URL(window.location.href);
+                u.searchParams.set("amb", a.id);
+                window.history.replaceState(null, "", u);
+              }}
               className={`rounded-sm px-2 py-1 font-mono text-[10px] tracking-wider ${
                 a.id === ambiente.id
                   ? "bg-[var(--amarelo)] text-black"
@@ -208,6 +230,7 @@ export default function PaginaAnalise() {
         )}
       </div>
     </main>
+    </ProvedorDeAmbiente>
   );
 }
 

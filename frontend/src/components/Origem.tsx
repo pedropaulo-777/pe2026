@@ -1,3 +1,7 @@
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
+
 /**
  * Selo de origem do dado.
  *
@@ -12,9 +16,44 @@
  *
  * O erro que importa evitar é número nosso passar por número do TSE, e esse
  * segue impossível: cálculo, análise e projeção são sempre marcados.
+ *
+ * ## Ambiente sintético
+ *
+ * No ensaio **nada é oficial**, então o selo `oficial` muda de palavra e de
+ * cor: vira "DADO SINTÉTICO", em âmbar. A faixa no topo da tela já avisa, mas
+ * faixa de topo sai do enquadramento quando alguém fotografa um painel — e um
+ * gráfico com "DADO OFICIAL" ao lado de número inventado é exatamente a
+ * imagem que este projeto não pode produzir.
+ *
+ * O ambiente vem por contexto, não por prop. Prop se esquece de passar em um
+ * lugar, e esse um lugar é o que vaza.
  */
 
 export type TipoOrigem = "oficial" | "calculo" | "analise" | "projecao";
+
+/**
+ * O que a tela está mostrando vem de ensaio?
+ *
+ * Padrão `false`: uma tela que esquecer de prover o contexto mostra os selos
+ * normais, e não rotula dado oficial como sintético. O erro na direção
+ * contrária — sintético parecendo oficial — é o que se evita provendo o
+ * contexto uma vez, no topo de cada página.
+ */
+export const ContextoSintetico = createContext(false);
+
+export function ProvedorDeAmbiente({
+  sintetico,
+  children,
+}: {
+  sintetico: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <ContextoSintetico.Provider value={sintetico}>
+      {children}
+    </ContextoSintetico.Provider>
+  );
+}
 
 const ESTILOS: Record<TipoOrigem, { rotulo: string; classe: string; ajuda: string }> = {
   oficial: {
@@ -57,13 +96,27 @@ export function Origem({
    */
   rotulo?: string;
 }) {
+  const sintetico = useContext(ContextoSintetico);
   const estilo = ESTILOS[tipo];
+
+  // No ensaio, "dado" não é oficial — é ensaio. As outras origens mantêm a
+  // palavra delas: cálculo sobre dado sintético segue sendo cálculo, e a
+  // faixa do topo mais este selo âmbar já dizem de onde o número veio.
+  const sinteticoAqui = sintetico && tipo === "oficial";
+  const palavra = sinteticoAqui ? "DADO SINTÉTICO" : (rotulo ?? estilo.rotulo);
+  const classe = sinteticoAqui
+    ? "bg-amber-950 text-amber-300 ring-amber-700"
+    : estilo.classe;
+  const ajuda = sinteticoAqui
+    ? "Número gerado pelo servidor de ensaio. Não é resultado oficial e não vem do TSE."
+    : estilo.ajuda;
+
   return (
     <span
-      title={estilo.ajuda}
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${estilo.classe}`}
+      title={ajuda}
+      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${classe}`}
     >
-      {rotulo ?? estilo.rotulo}
+      {palavra}
     </span>
   );
 }

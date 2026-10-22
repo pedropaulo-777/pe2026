@@ -146,10 +146,16 @@ function Barra({
     <group position={[0, y, 0]}>
       <mesh ref={barra}>
         <boxGeometry args={[1, 1.1, 0.9]} />
+        {/* A barra guarda a COR DO CANDIDATO mesmo quando ele é eleito.
+            A versão anterior punha emissão dourada forte aqui e lavava o
+            azul até virar creme: a barra perdia a identidade justo no
+            momento em que mais se olha para ela. O ouro do desfecho vive na
+            moldura do retrato e na aba acima da corda, que são peças cuja
+            função É marcar o desfecho. */}
         <meshStandardMaterial
           color={cor}
-          emissive={eleito ? "#f3c22b" : cor}
-          emissiveIntensity={eleito ? 0.5 : 0.22}
+          emissive={cor}
+          emissiveIntensity={eleito ? 0.34 : 0.22}
           roughness={0.28}
           metalness={0.35}
         />

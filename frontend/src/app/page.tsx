@@ -10,6 +10,7 @@ import { useNacional } from "@/hooks/useNacional";
 import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
+import { ProvedorDeAmbiente } from "@/components/Origem";
 import { BarrasVoto3D, useFotos } from "@/components/noc/BarrasVoto3D";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import {
@@ -54,6 +55,7 @@ export default function Painel() {
     setSelecionada((atual) => (atual === s ? null : s));
 
   return (
+    <ProvedorDeAmbiente sintetico={!!ambiente.sintetico}>
     <main className="grade-noc relative flex h-screen w-screen flex-col gap-2 overflow-hidden p-2">
       <Comunicacoes />
       {/* ── Barra superior ─────────────────────────────────────────── */}
@@ -62,20 +64,47 @@ export default function Painel() {
           <h1 className="text-sm font-bold tracking-[0.22em] text-[var(--amarelo)]">
             PAINEL ELEITORAL
           </h1>
-          <span className="text-[10px] tracking-[0.14em] text-[var(--texto-fraco)]">
-            TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL
+          {/* A procedência no cabeçalho segue o ambiente. Dizer
+              "divulgação oficial" com dado de ensaio na tela é a contradição
+              mais cara que este painel pode exibir — e a faixa de aviso logo
+              abaixo não cobre isso, porque uma foto da tela pode pegar o
+              cabeçalho e cortar a faixa. */}
+          <span
+            className="text-[10px] tracking-[0.14em]"
+            style={{
+              color: ambiente.sintetico
+                ? "var(--aviso-borda)"
+                : "var(--texto-fraco)",
+            }}
+          >
+            {ambiente.sintetico
+              ? "AMBIENTE DE ENSAIO · DADO SINTÉTICO, NÃO OFICIAL"
+              : "TRIBUNAL SUPERIOR ELEITORAL · DIVULGAÇÃO OFICIAL"}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
-          <Indicador
-            ok={conectado}
-            rotuloOk="TEMPO REAL"
-            rotuloFalha="RECONECTANDO"
-          />
+          {/* Apuração encerrada não é "tempo real".
+              Com 100% totalizado e o TSE marcando `final`, o resultado não
+              muda mais; o que segue ativo é o nosso coletor. Dizer "tempo
+              real" ali faz uma tela histórica parecer uma apuração em curso,
+              que foi exatamente a leitura que a crítica externa fez do 1º
+              turno — e ela estava certa. */}
+          {resultado?.final ? (
+            <span className="flex items-center gap-1.5 text-[var(--texto-fraco)]">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--azul-claro)]" />
+              RESULTADO ENCERRADO
+            </span>
+          ) : (
+            <Indicador
+              ok={conectado}
+              rotuloOk="TEMPO REAL"
+              rotuloFalha="RECONECTANDO"
+            />
+          )}
           <Indicador
             ok={!!status?.ultima_coleta}
-            rotuloOk="COLETA ATIVA"
+            rotuloOk={resultado?.final ? "COLETOR ATIVO" : "COLETA ATIVA"}
             rotuloFalha="COLETA SEM REGISTRO"
           />
           <span className="text-[var(--texto-fraco)]">
@@ -297,6 +326,7 @@ export default function Painel() {
         </div>
       </div>
     </main>
+    </ProvedorDeAmbiente>
   );
 }
 

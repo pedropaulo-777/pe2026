@@ -321,7 +321,7 @@ export function Evolucao({
               <>
                 {" · "}
                 <a
-                  href="/analise"
+                  href={`/analise?amb=${ambiente.id}`}
                   className="underline decoration-dotted underline-offset-2 hover:text-[var(--amarelo)]"
                   style={{ color: STATUS.DESVIO_ESTATISTICO.cor }}
                 >
