@@ -357,3 +357,58 @@ pre {
   100% { opacity: 0; }
 }
 
+
+/*
+ * ── Painel alternativo ──────────────────────────────────────────────
+ *
+ * Escopo proprio, sob `.alt`, para nao tocar no painel que vai ao ar no dia
+ * 25. Sao duas propostas convivendo, nao uma substituindo a outra.
+ *
+ * Profundidade por DEGRAU + BORDA, nunca por brilho externo. No escuro, a
+ * separacao e um passo de luminancia na superficie mais uma borda de 1px, e
+ * o realce de topo e interno. Halo externo em volta de tudo faz o olho
+ * perder a referencia de o que e sinal -- e nesta tela ha um sinal que
+ * precisa ser inconfundivel, que e o desfecho.
+ *
+ * A distribuicao e 60-30-10: o canvas domina, as superficies ficam um degrau
+ * acima, e o acento aparece so no que e interativo. A cor dos candidatos nao
+ * entra nessa conta porque nao e decoracao nem acento: e identidade, e vive
+ * nas barras e nas marcas.
+ */
+.alt {
+  --alt-canvas: #0c1014;
+  --alt-superficie: #141a21;
+  --alt-borda: #222b35;
+  --alt-trilho: #1b222a;
+
+  --alt-texto: #e8eef5;
+  --alt-texto-fraco: #93a1b1;
+
+  /* Um acento so, para o que e interativo. */
+  --alt-acento: #7cc4ff;
+
+  /* Desfecho. Fora da escala neutra e fora das cores dos candidatos. */
+  --alt-ouro: #e0b94a;
+
+  --alt-aviso-fundo: #1f1a0c;
+  --alt-aviso-borda: #5c4a16;
+  --alt-aviso-texto: #e8c75a;
+
+  background: var(--alt-canvas);
+  color: var(--alt-texto);
+  /* Pesos: 400 corpo, 500 rotulo, 600 titulo. Nenhum acima de 600. */
+  font-family: var(--fonte-sans), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Realce interno no topo das superficies: a borda diz onde a superficie
+   comeca, e o realce diz que ela esta acima do canvas. */
+.alt section,
+.alt dl {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.alt :focus-visible {
+  outline: 2px solid var(--alt-acento);
+  outline-offset: 2px;
+}

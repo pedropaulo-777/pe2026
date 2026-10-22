@@ -83,8 +83,18 @@ const ESTILOS: Record<TipoOrigem, { rotulo: string; classe: string; ajuda: strin
 export function Origem({
   tipo,
   rotulo,
+  tamanho = "compacto",
 }: {
   tipo: TipoOrigem;
+  /**
+   * `compacto` (10px) é o do painel de parede, onde o selo divide a barra de
+   * cabeçalho com o título e o horário e precisa ceder espaço.
+   *
+   * `normal` (12px) respeita o piso de corpo legível e é o que se usa onde
+   * há folga. O padrão continua sendo `compacto` para não alterar o painel
+   * que vai ao ar — variante nova não muda tela existente.
+   */
+  tamanho?: "compacto" | "normal";
   /**
    * Troca a palavra do selo sem trocar a origem.
    *
@@ -114,7 +124,11 @@ export function Origem({
   return (
     <span
       title={ajuda}
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${classe}`}
+      className={`inline-flex items-center rounded ring-1 ${
+        tamanho === "normal"
+          ? "px-2 py-0.5 text-[12px] font-medium leading-[1.4]"
+          : "px-1.5 py-0.5 text-[10px] font-semibold tracking-wider"
+      } ${classe}`}
     >
       {palavra}
     </span>
