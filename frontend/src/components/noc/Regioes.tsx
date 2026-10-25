@@ -21,9 +21,20 @@ const REGIOES: { nome: string; ufs: string[] }[] = [
   { nome: "SUL", ufs: ["PR", "RS", "SC"] },
 ];
 
+/** Apuração da região, com duas casas como o resto do painel. */
+function apurado(l: Linha): string {
+  if (l.secoes <= 0) return "—";
+  return `${((l.totalizadas / l.secoes) * 100).toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}%`;
+}
+
 type Linha = {
   nome: string;
   validos: number;
+  secoes: number;
+  totalizadas: number;
   encerrados: number;
   estados: number;
   porCandidato: Record<string, number>;
@@ -39,14 +50,13 @@ type Linha = {
  * mesmas UFs. Por isso a moldura é marcada como cálculo: o percentual não
  * veio da origem, foi derivado aqui.
  *
- * ## Por que não há "% apurado" por região
+ * ## Como o "% apurado" da região é obtido
  *
- * Seria o número mais natural de mostrar, e é justamente o que não dá para
- * calcular com honestidade a partir do que temos: o resumo por UF traz o
- * percentual apurado de cada estado, mas não a contagem de seções, e média de
- * percentuais entre estados de tamanhos diferentes não é o percentual da
- * região. Em vez de um número quase certo, a coluna mostra quantos estados da
- * região já encerraram — que é verificável.
+ * Somando **contagens de seções**, nunca percentuais: a apuração da região é
+ * seções totalizadas sobre seções totais das UFs dela. Média dos percentuais
+ * de cada estado daria outro número, e errado — SP e AC entrariam com o mesmo
+ * peso. Foi para isso que `secoes_totais` e `secoes_totalizadas` entraram no
+ * resumo por UF; antes só havia o percentual de cada estado, que não se soma.
  *
  * ## Por que o exterior não aparece
  *
@@ -79,9 +89,16 @@ export function Regioes({ ufs }: { ufs: Map<string, ResumoUf> }) {
         .filter((u): u is ResumoUf => Boolean(u));
       const porCandidato: Record<string, number> = {};
       let validos = 0;
+      let secoes = 0;
+      let totalizadas = 0;
       let encerrados = 0;
       for (const u of presentes) {
         validos += u.votos_validos;
+        // Somam-se as contagens, nunca os percentuais: a apuração da região é
+        // seções totalizadas sobre seções totais, e não a média do que cada
+        // estado apurou — SP e AC entrariam com o mesmo peso.
+        secoes += u.secoes_totais;
+        totalizadas += u.secoes_totalizadas;
         if (u.final) encerrados += 1;
         for (const [n, v] of Object.entries(u.por_candidato)) {
           porCandidato[n] = (porCandidato[n] ?? 0) + v;
@@ -90,6 +107,8 @@ export function Regioes({ ufs }: { ufs: Map<string, ResumoUf> }) {
       return {
         nome: r.nome,
         validos,
+        secoes,
+        totalizadas,
         encerrados,
         estados: r.ufs.length,
         porCandidato,
@@ -115,10 +134,31 @@ export function Regioes({ ufs }: { ufs: Map<string, ResumoUf> }) {
             <span className="text-[12px] font-bold tracking-[0.1em] text-[var(--texto)]">
               {l.nome}
             </span>
-            <span className="font-mono text-[10px] text-[var(--texto-fraco)]">
-              {inteiro(l.validos)} válidos · {l.encerrados}/{l.estados} UF
-              {l.encerrados === l.estados && l.estados > 0 ? " ✓" : ""}
+            <span className="flex items-baseline gap-2">
+              <span
+                className="font-mono text-[16px] font-bold leading-none text-[var(--verde-claro)]"
+                title="seções totalizadas da região sobre o total de seções dela"
+              >
+                {apurado(l)}
+              </span>
+              <span className="font-mono text-[10px] text-[var(--texto-fraco)]">
+                {inteiro(l.totalizadas)}/{inteiro(l.secoes)} seções ·{" "}
+                {l.encerrados}/{l.estados} UF
+                {l.encerrados === l.estados && l.estados > 0 ? " ✓" : ""}
+              </span>
             </span>
+          </div>
+
+          {/* Trilho da apuração, separado do trilho da disputa. São duas
+              grandezas diferentes — quanto já foi contado e para quem foi — e
+              juntá-las numa barra só faria uma passar pela outra. */}
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--trilho)]">
+            <div
+              className="h-full rounded-full bg-[var(--verde-claro)] transition-[width] duration-700"
+              style={{
+                width: `${l.secoes > 0 ? (l.totalizadas / l.secoes) * 100 : 0}%`,
+              }}
+            />
           </div>
 
           {/* Barra única, dividida entre os dois: numa disputa de dois a

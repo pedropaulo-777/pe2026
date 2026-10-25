@@ -363,6 +363,8 @@ def resumo_ufs(session: Session, eleicao: int, cargo: int) -> list[schemas.Resum
                 final=s.final,
                 totalizado_em=s.totalizado_em,
                 percentual_totalizado=Decimal(linha.pct_secoes_totalizadas),
+                secoes_totais=linha.secoes_totais,
+                secoes_totalizadas=linha.secoes_totalizadas,
                 votos_validos=linha.votos_validos,
                 lider_numero=lider.numero if lider else None,
                 lider_nome=lider.nome if lider else None,

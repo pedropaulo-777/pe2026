@@ -126,6 +126,13 @@ class ResumoUf(_Base):
     final: bool
     totalizado_em: datetime | None
     percentual_totalizado: Decimal
+    #: Contagem de secoes desta UF, do proprio snapshot.
+    #:
+    #: Existe para que a tela possa somar regiao: percentual de apuracao nao
+    #: se soma nem se tira media entre UFs de tamanhos diferentes -- SP e AC
+    #: entrariam com o mesmo peso. Com as contagens, a soma e exata.
+    secoes_totais: int
+    secoes_totalizadas: int
     votos_validos: int
     lider_numero: str | None
     lider_nome: str | None

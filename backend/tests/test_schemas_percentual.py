@@ -18,6 +18,8 @@ def _resumo(**extra) -> schemas.ResumoUf:
         final=True,
         totalizado_em=None,
         percentual_totalizado=Decimal("100.0000"),
+        secoes_totais=4,
+        secoes_totalizadas=4,
         votos_validos=10,
         lider_numero="13",
         lider_nome="LULA",

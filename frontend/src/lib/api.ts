@@ -87,6 +87,15 @@ export type ResumoUf = {
   final: boolean;
   totalizado_em: string | null;
   percentual_totalizado: string;
+  /**
+   * Contagem de seções desta UF.
+   *
+   * Existe para somar região: percentual de apuração não se soma nem se tira
+   * média entre UFs de tamanhos diferentes — SP e AC entrariam com o mesmo
+   * peso. Com as contagens, a soma é exata.
+   */
+  secoes_totais: number;
+  secoes_totalizadas: number;
   votos_validos: number;
   lider_numero: string | null;
   lider_nome: string | null;
