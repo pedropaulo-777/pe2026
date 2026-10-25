@@ -24,6 +24,7 @@ import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
 import { AlertaSonoro } from "@/components/noc/AlertaSonoro";
+import { Regioes } from "@/components/noc/Regioes";
 import { Relogio } from "@/components/noc/Relogio";
 import { SeletorTema } from "@/components/noc/SeletorTema";
 import { TelaCheia } from "@/components/noc/TelaCheia";
@@ -44,9 +45,9 @@ export default function Painel() {
   const [geo, setGeo] = useState<Geo | null>(null);
   const fotos = useFotos();
   const [selecionada, setSelecionada] = useState<string | null>(null);
-  const [vistaDoMapa, setVistaDoMapa] = useState<"brasil" | "exterior">(
-    "brasil",
-  );
+  const [vistaDoMapa, setVistaDoMapa] = useState<
+    "brasil" | "regioes" | "exterior"
+  >("brasil");
 
   const { resultado, ufs, status, conectado, semDados, erro } =
     useNacional(ambiente);
@@ -285,7 +286,7 @@ export default function Painel() {
               somado ao nacional, invisível. A aba dá um lugar a ele sem
               inventar desenho de país no mapa do Brasil. */}
           <div className="flex shrink-0 justify-center gap-1 pb-1">
-            {(["brasil", "exterior"] as const).map((v) => (
+            {(["brasil", "regioes", "exterior"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -297,7 +298,11 @@ export default function Painel() {
                     : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
                 }`}
               >
-                {v === "brasil" ? "BRASIL" : "EXTERIOR"}
+                {v === "brasil"
+                  ? "BRASIL"
+                  : v === "regioes"
+                    ? "REGIÕES"
+                    : "EXTERIOR"}
                 {vistaDoMapa === v && (
                   <span className="mt-0.5 block h-px w-full bg-[var(--amarelo)]" />
                 )}
@@ -311,6 +316,8 @@ export default function Painel() {
                 ambiente={ambiente}
                 gatilho={resultado?.snapshot_id ?? null}
               />
+            ) : vistaDoMapa === "regioes" ? (
+              <Regioes ufs={ufs} />
             ) : !geo ? (
               <Esperando texto="carregando malha do ibge" />
             ) : (
