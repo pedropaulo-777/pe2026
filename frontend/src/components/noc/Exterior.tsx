@@ -6,6 +6,7 @@ import {
   criarApi,
   type Ambiente,
   type ResultadoAbrangencia,
+  type ResumoPais,
 } from "@/lib/api";
 import { dataHora, inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
@@ -42,14 +43,22 @@ export function Exterior({
   gatilho: number | null;
 }) {
   const [dados, setDados] = useState<ResultadoAbrangencia | null>(null);
+  const [paises, setPaises] = useState<ResumoPais[]>([]);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
-    criarApi(ambiente)
+    const api = criarApi(ambiente);
+    api
       .abrangencia("zz")
       .then((d) => vivo && (setDados(d), setErro(null)))
       .catch((e) => vivo && setErro(String(e)));
+    // O recorte por cidade vem de outro processo de coleta e pode estar
+    // vazio: é estado legítimo, não erro, e por isso falha em silêncio.
+    api
+      .exterior()
+      .then((l) => vivo && setPaises(l))
+      .catch(() => undefined);
     return () => {
       vivo = false;
     };
@@ -160,10 +169,48 @@ export function Exterior({
         <Par rotulo="BRANCOS E NULOS" valor={inteiro(dados.votos.brancos + dados.votos.nulos)} />
       </dl>
 
-      <p className="mt-auto text-[11px] leading-snug text-[var(--texto-fraco)]">
-        Agregado de todos os países, como o TSE publica na abrangência{" "}
-        <span className="font-mono">zz</span>. Não há recorte por país nesta
-        coleta. Registro do TSE: {dataHora(dados.totalizado_em)}.
+      {/* Recorte por cidade. Ordenado por apuração, não alfabético: o que
+          se quer ver primeiro é onde já há número. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <p className="mb-1 text-[11px] tracking-[0.12em] text-[var(--texto-fraco)]">
+          POR CIDADE {paises.length > 0 && `· ${paises.length}`}
+        </p>
+        {paises.length === 0 ? (
+          <p className="py-4 text-[11px] leading-snug text-[var(--texto-fraco)]">
+            sem recorte por cidade ainda — o coletor do exterior ainda não fez
+            a primeira leitura, ou o TSE ainda não gerou os arquivos
+          </p>
+        ) : (
+          <table className="w-full border-collapse text-[11px]">
+            <tbody>
+              {paises.map((p) => {
+                const cor = p.lider_numero
+                  ? corCandidato(p.lider_numero).forte
+                  : "var(--texto-fraco)";
+                return (
+                  <tr key={p.codigo} className="border-b border-[var(--borda)]">
+                    <td className="truncate py-1 pr-2 text-[var(--texto)]">
+                      {p.nome}
+                    </td>
+                    <td className="w-16 py-1 text-right font-mono text-[var(--texto-fraco)]">
+                      {percentual(p.percentual_totalizado)}
+                    </td>
+                    <td className="w-24 truncate py-1 pl-2" style={{ color: cor }}>
+                      {p.lider_numero
+                        ? nomeExibicao(p.lider_numero, p.lider_numero)
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <p className="text-[11px] leading-snug text-[var(--texto-fraco)]">
+        Abrangência <span className="font-mono">zz</span> do TSE, já somada ao
+        resultado nacional. Registro: {dataHora(dados.totalizado_em)}.
       </p>
     </div>
   );

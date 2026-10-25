@@ -168,6 +168,28 @@ async def linha_do_tempo(
 
 
 @app.get(
+    "/oficial/exterior",
+    response_model=list[schemas.ResumoPais],
+    tags=["oficial"],
+)
+async def exterior(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+) -> list[schemas.ResumoPais]:
+    """Cidades do exterior, recorte da abrangencia `zz` do TSE.
+
+    Alimentado por `tools/coletor_exterior.py`, que roda em processo
+    separado. Lista vazia enquanto ele nao tiver feito a primeira passada --
+    e um estado legitimo, nao um erro.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.resumo_paises(
+        session, eleicao or padrao_eleicao, cargo or padrao_cargo
+    )
+
+
+@app.get(
     "/analise/padrao",
     response_model=schemas.AnaliseResposta,
     tags=["analise"],

@@ -221,3 +221,19 @@ class AnaliseResposta(_Base):
     blocos: list[BlocoAnalise]
     eventos: list[EventoAnalise]
     resumo: dict
+
+
+class ResumoPais(_Base):
+    """Uma cidade do exterior. Recorte da abrangência `zz` do TSE."""
+
+    codigo: str
+    nome: str
+    secoes_totais: int
+    secoes_totalizadas: int
+    percentual_totalizado: Decimal
+    eleitorado: int
+    comparecimento: int
+    votos_validos: int
+    por_candidato: dict[str, int]
+    lider_numero: str | None
+    totalizado_em: datetime | None

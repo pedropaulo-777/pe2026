@@ -16,6 +16,7 @@ from painel.analise import anomalias
 from painel.analise import blocos as blocos_mod
 from painel.config import get_settings
 from painel.db.models import (
+    PaisResultado,
     CandidateResult,
     NationalResult,
     PollLog,
@@ -524,3 +525,44 @@ def analise_de_padrao(
         ],
         resumo=anomalias.resumo(eventos),
     )
+
+
+def resumo_paises(
+    session: Session, eleicao: int, cargo: int
+) -> list[schemas.ResumoPais]:
+    """Cidades do exterior, da mais apurada para a menos.
+
+    Ordem por apuração e não alfabética: numa noite de apuração o que se quer
+    ver primeiro é onde já há número. Alfabética deixaria Abidjã no topo
+    mesmo zerada.
+    """
+    linhas = session.scalars(
+        select(PaisResultado)
+        .where(PaisResultado.eleicao == eleicao, PaisResultado.cargo == cargo)
+        .order_by(
+            PaisResultado.secoes_totalizadas.desc(), PaisResultado.nome
+        )
+    )
+    saida: list[schemas.ResumoPais] = []
+    for l in linhas:
+        votos = l.por_candidato or {}
+        lider = max(votos, key=lambda n: votos[n]) if votos else None
+        # Zero voto nao tem lider -- mesma regra do resto do painel.
+        if lider is not None and votos.get(lider, 0) <= 0:
+            lider = None
+        saida.append(
+            schemas.ResumoPais(
+                codigo=l.codigo,
+                nome=l.nome,
+                secoes_totais=l.secoes_totais,
+                secoes_totalizadas=l.secoes_totalizadas,
+                percentual_totalizado=Decimal(l.pct_secoes_totalizadas),
+                eleitorado=l.eleitorado,
+                comparecimento=l.comparecimento,
+                votos_validos=l.votos_validos,
+                por_candidato={k: int(v) for k, v in votos.items()},
+                lider_numero=lider,
+                totalizado_em=l.totalizado_em,
+            )
+        )
+    return saida

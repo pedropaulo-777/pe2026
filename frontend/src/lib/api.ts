@@ -224,12 +224,29 @@ export type AnaliseResposta = {
   };
 };
 
+/** Uma cidade do exterior. Recorte da abrangência `zz` do TSE. */
+export type ResumoPais = {
+  codigo: string;
+  nome: string;
+  secoes_totais: number;
+  secoes_totalizadas: number;
+  percentual_totalizado: string;
+  eleitorado: number;
+  comparecimento: number;
+  votos_validos: number;
+  por_candidato: Record<string, number>;
+  lider_numero: string | null;
+  totalizado_em: string | null;
+};
+
 export function criarApi(amb: Ambiente) {
   return {
     ambiente: amb,
     streamUrl: () => montar(amb, "/oficial/stream"),
     nacional: () => buscar<ResultadoAbrangencia>(montar(amb, "/oficial/nacional")),
     ufs: () => buscar<ResumoUf[]>(montar(amb, "/oficial/ufs")),
+    exterior: () =>
+      buscar<ResumoPais[]>(montar(amb, "/oficial/exterior")),
     abrangencia: (uf: string) =>
       buscar<ResultadoAbrangencia>(montar(amb, `/oficial/uf/${uf.toLowerCase()}`)),
     timeline: (limite = 2000) =>

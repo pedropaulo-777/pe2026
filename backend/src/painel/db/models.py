@@ -283,3 +283,62 @@ class BoletimMinuto(Base):
         ),
         Index("ix_bu_serie", "eleicao", "turno", "cargo", "minuto"),
     )
+
+
+class PaisResultado(Base):
+    """Resultado de uma cidade/país do exterior, no 2º turno ou no 1º.
+
+    O TSE publica o voto de fora do país na abrangência `zz` e, dentro dela,
+    modela cada cidade como um "município" -- 186 deles em 2026. O arquivo
+    agregado `zz` já era coletado; aqui fica o recorte por cidade.
+
+    **Tabela própria, e processo de coleta próprio.** São 186 arquivos por
+    ciclo, contra 30 da coleta principal. Misturar os dois faria uma falha no
+    exterior atrasar o nacional, que é a leitura que não pode parar. A última
+    leitura de cada cidade sobrescreve a anterior: aqui não se guarda série,
+    porque série nacional já existe em `snapshots` e o exterior é 0,3% do
+    eleitorado.
+    """
+
+    __tablename__ = "pais_resultados"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+    eleicao: Mapped[int] = mapped_column(Integer, index=True)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer, index=True)
+
+    #: Código da cidade no cadastro do TSE (o "município" dentro de `zz`).
+    codigo: Mapped[str] = mapped_column(String(8))
+    nome: Mapped[str] = mapped_column(String(128))
+
+    secoes_totais: Mapped[int] = mapped_column(Integer, default=0)
+    secoes_totalizadas: Mapped[int] = mapped_column(Integer, default=0)
+    pct_secoes_totalizadas: Mapped[float] = mapped_column(Numeric(7, 4), default=0)
+
+    eleitorado: Mapped[int] = mapped_column(BigInteger, default=0)
+    comparecimento: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    total_votos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_validos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_brancos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_nulos: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    #: Votos por número de candidato.
+    por_candidato: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+    #: Horário de totalização informado pelo TSE. Autoritativo.
+    totalizado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    coletado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+
+    __table_args__ = (
+        UniqueConstraint(
+            "eleicao", "turno", "cargo", "codigo", name="uq_pais_resultado"
+        ),
+        Index("ix_pais_eleicao", "eleicao", "turno", "cargo"),
+    )
