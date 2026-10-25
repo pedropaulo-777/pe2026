@@ -114,7 +114,9 @@ export function Evolucao({
     // Margens dimensionadas para o corpo dos rotulos: 12px de altura de
     // letra nao cabe em 22px de base, e "100,00%" a 12px nao cabe em 46 de
     // esquerda. Apertar a margem e o jeito de os rotulos saírem cortados.
-    const m = { top: 20, right: 44, bottom: 30, left: 62 };
+    // Margens maiores porque o rótulo cresceu: 14px de altura de letra não
+    // cabe em 30px de base, e "100,00%" a 14px não cabe em 62 de esquerda.
+    const m = { top: 22, right: 54, bottom: 36, left: 74 };
     const todos = series.flatMap((s) => s.pontos);
 
     const x = d3
@@ -179,8 +181,8 @@ export function Evolucao({
       .call((s) =>
         s
           .selectAll("text")
-          .attr("fill", "#8fb8a0")
-          .attr("font-size", 12)
+          .attr("fill", "#a8cdb8")
+          .attr("font-size", 14)
           .attr("font-family", "ui-monospace, monospace"),
       )
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
@@ -197,8 +199,8 @@ export function Evolucao({
       .call((s) =>
         s
           .selectAll("text")
-          .attr("fill", "#8fb8a0")
-          .attr("font-size", 12)
+          .attr("fill", "#a8cdb8")
+          .attr("font-size", 14)
           .attr("font-family", "ui-monospace, monospace"),
       )
       .call((s) => s.selectAll("line,path").attr("stroke", "#13311f"));
@@ -209,8 +211,8 @@ export function Evolucao({
       .append("text")
       .attr("x", m.left)
       .attr("y", m.top + 2)
-      .attr("fill", "#8fb8a0")
-      .attr("font-size", 11)
+      .attr("fill", "#a8cdb8")
+      .attr("font-size", 12)
       .attr("font-family", "ui-monospace, monospace")
       .text("eixo recortado — não começa em zero");
 
@@ -234,7 +236,7 @@ export function Evolucao({
         .datum(s.pontos)
         .attr("fill", "none")
         .attr("stroke", c.cor)
-        .attr("stroke-width", 1.8)
+        .attr("stroke-width", 2.4)
         .attr("d", linha);
 
       // Marca cada medicao, quando ha espaco para elas nao virarem borrao.
@@ -275,7 +277,7 @@ export function Evolucao({
           .attr("x", dim.w - m.right + 5)
           .attr("y", y(ultimo.pct) + 4)
           .attr("fill", c.forte)
-          .attr("font-size", 13)
+          .attr("font-size", 15)
           .attr("font-weight", "bold")
           .attr("font-family", "ui-monospace, monospace")
           .text(s.numero);

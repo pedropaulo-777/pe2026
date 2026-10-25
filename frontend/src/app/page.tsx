@@ -11,7 +11,7 @@ import { Velocidade } from "@/components/noc/Velocidade";
 import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
 import { ProvedorDeAmbiente } from "@/components/Origem";
-import { BarrasVoto3D, useFotos } from "@/components/noc/BarrasVoto3D";
+import { useFotos } from "@/components/noc/BarrasVoto3D";
 import { Exterior } from "@/components/noc/Exterior";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import {
@@ -244,36 +244,18 @@ export default function Painel() {
             E o unico painel cuja leitura depende de area: duas series a um
             ponto percentual de distancia precisam de altura para se separar e
             de largura para mostrar os degraus de cada bloco. */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {/* A evolução ocupa a coluna inteira.
+            Ela dividia o espaço com um gráfico 3D de votos por candidato, que
+            repetia o que a corda logo acima já diz — e repetir custava
+            justamente a área que esta série precisa: duas linhas a um ponto
+            percentual de distância só se separam com altura. */}
+        <div className="flex min-w-0 flex-1 flex-col">
           <Moldura
             titulo="EVOLUÇÃO PERCENTUAL"
             origem="calculo"
             className="min-h-0 flex-1"
           >
             <Evolucao ambiente={ambiente} gatilho={resultado?.snapshot_id ?? null} />
-          </Moldura>
-
-          {/* Divisão horizontal: a evolução responde "como chegamos até
-              aqui"; as barras respondem "onde estamos agora". Duas perguntas
-              diferentes, empilhadas porque ambas são leitura de tempo e de
-              distância, e o olho desce de uma para a outra sem atravessar a
-              tela. */}
-          <Moldura
-            titulo="VOTOS POR CANDIDATO"
-            origem="oficial"
-            altura={214}
-            raios={false}
-            corpoClassName="overflow-hidden"
-          >
-            {resultado ? (
-              <BarrasVoto3D
-                candidatos={resultado.candidatos}
-                fotos={fotos}
-                eleito={ladosDoCabo(resultado).eleito}
-              />
-            ) : (
-              <Esperando texto="sem dado" />
-            )}
           </Moldura>
         </div>
 
