@@ -23,6 +23,7 @@ import {
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
+import { Relogio } from "@/components/noc/Relogio";
 import { SeletorTema } from "@/components/noc/SeletorTema";
 import { TelaCheia } from "@/components/noc/TelaCheia";
 import { Evolucao } from "@/components/noc/Evolucao";
@@ -462,6 +463,12 @@ function FaixaTotalizacao({
             </span>
           </p>
         </div>
+
+        {/* O relógio vem depois da barra, e não antes: a ordem de leitura do
+            bloco central é percentual → quanto falta → que horas são. Fica
+            encostado no registro do TSE de propósito, porque a conta que se
+            faz olhando para cá é a distância entre os dois. */}
+        <Relogio />
         </div>
       </div>
 
