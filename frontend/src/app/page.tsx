@@ -12,6 +12,7 @@ import { MapaNOC } from "@/components/noc/MapaNOC";
 import { Moldura } from "@/components/noc/Moldura";
 import { ProvedorDeAmbiente } from "@/components/Origem";
 import { BarrasVoto3D, useFotos } from "@/components/noc/BarrasVoto3D";
+import { Exterior } from "@/components/noc/Exterior";
 import { MarcaDeHorario } from "@/components/noc/MarcaDeHorario";
 import {
   AbaDeLideranca,
@@ -40,6 +41,9 @@ export default function Painel() {
   const [geo, setGeo] = useState<Geo | null>(null);
   const fotos = useFotos();
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [vistaDoMapa, setVistaDoMapa] = useState<"brasil" | "exterior">(
+    "brasil",
+  );
 
   const { resultado, ufs, status, conectado, semDados, erro } =
     useNacional(ambiente);
@@ -285,9 +289,40 @@ export default function Painel() {
             O selo de origem sai do mapa, mas nao do painel: totalizacao,
             apuracao e estados seguem marcados, e o ambiente sintetico tem
             faixa propria no topo. Nenhuma projecao e exibida no mapa. */}
-        <div className="relative flex min-h-0 flex-[1.25]">
+        <div className="relative flex min-h-0 flex-[1.25] flex-col">
+          {/* Abas sobre a área do mapa.
+              O exterior é coletado junto com as 27 UFs, na abrangência `zz`
+              do TSE, mas não tem geometria na malha do IBGE — ficava só
+              somado ao nacional, invisível. A aba dá um lugar a ele sem
+              inventar desenho de país no mapa do Brasil. */}
+          <div className="flex shrink-0 justify-center gap-1 pb-1">
+            {(["brasil", "exterior"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setVistaDoMapa(v)}
+                aria-pressed={vistaDoMapa === v}
+                className={`px-3 py-0.5 font-mono text-[10px] tracking-[0.14em] transition-colors ${
+                  vistaDoMapa === v
+                    ? "text-[var(--amarelo)]"
+                    : "text-[var(--texto-fraco)] hover:text-[var(--texto)]"
+                }`}
+              >
+                {v === "brasil" ? "BRASIL" : "EXTERIOR"}
+                {vistaDoMapa === v && (
+                  <span className="mt-0.5 block h-px w-full bg-[var(--amarelo)]" />
+                )}
+              </button>
+            ))}
+          </div>
+
           <div className="relative min-w-0 flex-1">
-            {!geo ? (
+            {vistaDoMapa === "exterior" ? (
+              <Exterior
+                ambiente={ambiente}
+                gatilho={resultado?.snapshot_id ?? null}
+              />
+            ) : !geo ? (
               <Esperando texto="carregando malha do ibge" />
             ) : (
               <MapaNOC
@@ -297,7 +332,6 @@ export default function Painel() {
                 onSelecionar={alternarUf}
               />
             )}
-
           </div>
         </div>
 

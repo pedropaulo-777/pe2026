@@ -224,6 +224,8 @@ export function criarApi(amb: Ambiente) {
     streamUrl: () => montar(amb, "/oficial/stream"),
     nacional: () => buscar<ResultadoAbrangencia>(montar(amb, "/oficial/nacional")),
     ufs: () => buscar<ResumoUf[]>(montar(amb, "/oficial/ufs")),
+    abrangencia: (uf: string) =>
+      buscar<ResultadoAbrangencia>(montar(amb, `/oficial/uf/${uf.toLowerCase()}`)),
     timeline: (limite = 2000) =>
       buscar<PontoTimeline[]>(montar(amb, "/oficial/timeline", `limite=${limite}`)),
     status: () => buscar<StatusColeta>(montar(amb, "/oficial/status")),
