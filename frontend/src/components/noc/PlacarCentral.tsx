@@ -775,12 +775,6 @@ function Identidade({
             {candidato.numero}
           </div>
         )}
-        <span
-          className="absolute bottom-0 left-0 right-0 text-center font-mono text-[15px] font-bold"
-          style={{ background: cor.cor, color: "#fff" }}
-        >
-          {candidato.numero}
-        </span>
       </div>
       </div>
 
@@ -791,6 +785,19 @@ function Identidade({
         >
           {nome}
         </h3>
+
+        {/* O número da urna sai de cima da foto e vem para baixo do nome, no
+            mesmo corpo dele.
+            Sobre o retrato, a tarja cobria o queixo do candidato e disputava
+            com o rosto, que é o que identifica à distância. Aqui ele lê como
+            o que é: parte do nome — "Lula, 13" —, e na cor do candidato, que
+            já é a identidade dele no resto da tela. */}
+        <p
+          className="font-mono text-[27px] font-bold leading-[1.05]"
+          style={{ color: cor.forte }}
+        >
+          {candidato.numero}
+        </p>
 
         <p className={`mt-1.5 flex items-center gap-2 ${aDireita ? "justify-end" : ""}`}>
           <span
