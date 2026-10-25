@@ -50,13 +50,17 @@ type Ctx = AudioContext & { resume: () => Promise<void> };
  * abriu o painel durante a suspensão.
  */
 export function AlertaSonoro({ totalizadoEm }: { totalizadoEm: string | null }) {
-  const [armado, setArmado] = useState(false);
+  // Ligado por padrão: numa noite de apuração, perder a retomada custa mais
+  // do que um bipe indesejado custa a quem não quer som — e esse já tem o
+  // botão para desligar. Só um "0" gravado desliga; ausência de preferência
+  // significa ligado.
+  const [armado, setArmado] = useState(true);
   const ctxRef = useRef<Ctx | null>(null);
   const ultimoRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
-      setArmado(localStorage.getItem(CHAVE) === "1");
+      if (localStorage.getItem(CHAVE) === "0") setArmado(false);
     } catch {
       // Armazenamento bloqueado: o aviso vale só para esta sessão.
     }
@@ -93,15 +97,41 @@ export function AlertaSonoro({ totalizadoEm }: { totalizadoEm: string | null }) 
     (repeticoes: number) => {
       const ctx = contexto();
       if (!ctx) return;
-      // O contexto nasce suspenso quando criado fora de um gesto, e volta a
-      // suspender se a aba ficar oculta. Retomar antes de agendar evita o
-      // aviso mudo.
-      void ctx.resume().catch(() => undefined);
-      const base = ctx.currentTime + 0.05;
-      for (let i = 0; i < repeticoes; i++) par(ctx, base + i * INTERVALO_S);
+      // Agenda só depois de retomar. O contexto nasce suspenso quando criado
+      // fora de um gesto e volta a suspender com a aba oculta; agendar antes
+      // marcaria os bipes em instantes de um relógio parado, e eles sairiam
+      // todos de uma vez — ou nenhum — quando ele voltasse a andar.
+      void ctx
+        .resume()
+        .then(() => {
+          const base = ctx.currentTime + 0.05;
+          for (let i = 0; i < repeticoes; i++) par(ctx, base + i * INTERVALO_S);
+        })
+        .catch(() => undefined);
     },
     [contexto, par],
   );
+
+  // Destrava o áudio no primeiro gesto em qualquer lugar da página.
+  //
+  // Ligado por padrão só vale alguma coisa se o som realmente sair, e o
+  // navegador exige um gesto antes de liberar. Esperar um clique no botão
+  // anularia o padrão — quem não clica não ouve. Qualquer interação serve
+  // como gesto, então basta ouvir a primeira e retomar o contexto ali;
+  // depois disso o aviso toca sozinho, sem ninguém ter tocado em nada.
+  useEffect(() => {
+    if (!armado) return;
+    const destravar = () => {
+      void contexto()?.resume().catch(() => undefined);
+    };
+    const opcoes = { once: true, passive: true } as const;
+    window.addEventListener("pointerdown", destravar, opcoes);
+    window.addEventListener("keydown", destravar, opcoes);
+    return () => {
+      window.removeEventListener("pointerdown", destravar);
+      window.removeEventListener("keydown", destravar);
+    };
+  }, [armado, contexto]);
 
   const alternar = () => {
     const novo = !armado;
