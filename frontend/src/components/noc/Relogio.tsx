@@ -64,11 +64,16 @@ export function Relogio() {
   }, []);
 
   return (
-    <div className="flex shrink-0 flex-col items-center">
-      <p className="text-[11px] font-bold tracking-[0.1em] text-[var(--texto-fraco)]">
+    // O rótulo sai do fluxo de propósito. Empilhado, ele somava a própria
+    // altura ao bloco e, como a faixa centra os filhos, empurrava os dígitos
+    // 11px abaixo do eixo — alinhados ao miolo da barra de seções, mas não ao
+    // percentual, que é o outro número grande da linha. O olho lê o dígito,
+    // não a caixa: quem precisa estar no eixo é ele.
+    <div className="relative flex shrink-0 items-center">
+      <p className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap text-[11px] font-bold tracking-[0.1em] text-[var(--texto-fraco)]">
         BRASÍLIA
       </p>
-      <p className="mt-1 flex items-baseline gap-1 font-mono leading-none">
+      <p className="flex items-baseline gap-1 font-mono leading-none">
         <span
           className="text-[40px] font-bold text-[var(--texto)]"
           // `tabular-nums` para o relógio não tremer: sem isso o "1" é mais
