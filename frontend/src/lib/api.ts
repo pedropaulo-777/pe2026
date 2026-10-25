@@ -151,14 +151,7 @@ export type Ambiente = {
  * ela. Para trazer de volta, basta recolocar a entrada.
  */
 export const AMBIENTES: Ambiente[] = [
-  {
-    id: "t2",
-    rotulo: "2º TURNO",
-    base: "/api",
-    eleicao: 6258,
-    sintetico: false,
-    nota: "arquivos ainda não publicados pelo TSE",
-  },
+  { id: "t2", rotulo: "2º TURNO", base: "/api", eleicao: 6258, sintetico: false },
   { id: "t1", rotulo: "1º TURNO", base: "/api", eleicao: 6257, sintetico: false },
 ];
 
