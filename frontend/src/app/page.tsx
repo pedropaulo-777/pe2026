@@ -23,6 +23,7 @@ import {
 import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
+import { AlertaSonoro } from "@/components/noc/AlertaSonoro";
 import { Relogio } from "@/components/noc/Relogio";
 import { SeletorTema } from "@/components/noc/SeletorTema";
 import { TelaCheia } from "@/components/noc/TelaCheia";
@@ -136,6 +137,8 @@ export default function Painel() {
           <MovimentoReduzido />
 
           <SeletorTema />
+
+          <AlertaSonoro totalizadoEm={resultado?.totalizado_em ?? null} />
 
           <TelaCheia />
 
