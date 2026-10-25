@@ -24,6 +24,7 @@ import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
 import { SeletorTema } from "@/components/noc/SeletorTema";
+import { TelaCheia } from "@/components/noc/TelaCheia";
 import { Evolucao } from "@/components/noc/Evolucao";
 
 function Esperando({ texto }: { texto: string }) {
@@ -134,6 +135,8 @@ export default function Painel() {
           <MovimentoReduzido />
 
           <SeletorTema />
+
+          <TelaCheia />
 
           <div className="flex overflow-hidden border border-[var(--borda)]">
             {AMBIENTES.map((a) => (
