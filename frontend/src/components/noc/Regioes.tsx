@@ -123,8 +123,10 @@ export function Regioes({ ufs }: { ufs: Map<string, ResumoUf> }) {
 
           {/* Barra única, dividida entre os dois: numa disputa de dois a
               leitura que interessa é onde fica a linha entre eles, e duas
-              barras separadas obrigam a comparar comprimentos de longe. */}
-          <div className="mt-1.5 flex h-3 w-full overflow-hidden rounded-full bg-[var(--trilho)]">
+              barras separadas obrigam a comparar comprimentos de longe.
+              Grossa porque é o elemento que se lê de longe: a 12px a divisa
+              entre as duas cores quase sumia contra o fundo escuro. */}
+          <div className="mt-1.5 flex h-6 w-full overflow-hidden rounded-full bg-[var(--trilho)]">
             {principais.map((n) => {
               const fatia = l.validos > 0 ? (l.porCandidato[n] ?? 0) / l.validos : 0;
               return (
