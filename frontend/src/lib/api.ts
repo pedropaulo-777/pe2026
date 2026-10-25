@@ -143,11 +143,12 @@ export type Ambiente = {
  * No dia 25/10 o 2º turno vai à frente: é o pleito em apuração, e abrir no
  * 1º turno mostraria um resultado encerrado como se fosse o do dia.
  *
- * O SIMULADO fica por último, e de propósito. Ele serve ao ensaio, não à
- * divulgação: por isso não abre a tela e vem depois dos dois turnos reais.
- * Dado sintético nunca compartilha armazenamento com dado do TSE — é outra
- * API (`/api-sim`), outro schema —, e `sintetico: true` é o que faz o painel
- * trocar os rótulos e avisar na tela que não é resultado oficial.
+ * O ambiente SIMULADO saiu da lista para a noite da apuração. Ele serviu ao
+ * ensaio e não pode dividir a tela com o resultado de verdade: num painel
+ * que será fotografado e compartilhado, uma aba de dado sintético ao lado do
+ * oficial é risco sem contrapartida. O servidor de ensaio continua rodando e
+ * a API `/api-sim` continua de pé — o que mudou é só não haver botão para
+ * ela. Para trazer de volta, basta recolocar a entrada.
  */
 export const AMBIENTES: Ambiente[] = [
   {
@@ -159,13 +160,6 @@ export const AMBIENTES: Ambiente[] = [
     nota: "arquivos ainda não publicados pelo TSE",
   },
   { id: "t1", rotulo: "1º TURNO", base: "/api", eleicao: 6257, sintetico: false },
-  {
-    id: "sim",
-    rotulo: "SIMULADO",
-    base: "/api-sim",
-    sintetico: true,
-    nota: "dado sintético de ensaio, não é resultado oficial",
-  },
 ];
 
 function montar(amb: Ambiente, caminho: string, extra?: string): string {
