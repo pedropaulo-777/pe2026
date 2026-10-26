@@ -388,3 +388,60 @@ class SecaoResultado(Base):
         ),
         Index("ix_secao_recorte", "eleicao", "turno", "cargo", "uf"),
     )
+
+
+class MunicipioResultado(Base):
+    """Resultado de um municipio.
+
+    Duas origens possiveis, registradas em `origem`:
+
+    - `divulgacao`: o arquivo por municipio de `resultados.tse.jus.br`;
+    - `boletim`: soma das secoes do pacote de dados abertos.
+
+    Guardar qual foi importa porque elas nao sao intercambiaveis -- e a
+    divergencia entre as duas, quando existirem as duas para o mesmo
+    municipio, e um achado de auditoria, nao um detalhe de proveniencia.
+
+    `codigo_ibge` existe porque a malha do IBGE e desenhada com o codigo dele,
+    e o TSE usa um codigo proprio. O elo vem do campo `cdi` da configuracao do
+    proprio TSE; sem ele a tela nao tem como pintar o poligono.
+    """
+
+    __tablename__ = "municipio_resultados"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    eleicao: Mapped[int] = mapped_column(Integer)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer)
+
+    uf: Mapped[str] = mapped_column(String(2))
+    codigo: Mapped[str] = mapped_column(String(8))
+    codigo_ibge: Mapped[str] = mapped_column(String(8))
+    nome: Mapped[str] = mapped_column(String(128))
+
+    secoes_totais: Mapped[int] = mapped_column(Integer, default=0)
+    secoes_totalizadas: Mapped[int] = mapped_column(Integer, default=0)
+    pct_secoes_totalizadas: Mapped[float] = mapped_column(Numeric(7, 4), default=0)
+    eleitorado: Mapped[int] = mapped_column(BigInteger, default=0)
+    comparecimento: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_validos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_brancos: Mapped[int] = mapped_column(BigInteger, default=0)
+    votos_nulos: Mapped[int] = mapped_column(BigInteger, default=0)
+    por_candidato: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+    origem: Mapped[str] = mapped_column(String(16), default="divulgacao")
+    totalizado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    coletado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "eleicao", "turno", "cargo", "uf", "codigo",
+            name="uq_municipio_resultado",
+        ),
+        Index("ix_municipio_recorte", "eleicao", "turno", "cargo"),
+        Index("ix_municipio_ibge", "codigo_ibge"),
+    )
