@@ -7,55 +7,79 @@ import {
   criarApi,
   type Ambiente,
   type AuditoriaResposta,
+  type BoletinsResposta,
   type ContaFechada,
+  type ForenseResposta,
 } from "@/lib/api";
 import { inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import {
+  Boletins,
+  CorrelacoesPorUf,
+  Impossibilidades,
+  ImpressaoDigital,
+  Teste,
+} from "@/components/auditoria/Forense";
 
 /**
- * Auditoria do resultado, em uma tela.
+ * Auditoria do resultado.
  *
- * ## Por que esta página existe separada da análise
+ * ## O que esta página responde, e em que ordem
  *
- * `/analise` responde "o que mudou e quando" — mostra cada lote, cada achado,
- * cada gráfico. É a tela de quem vai conferir a noite inteira. Esta responde
- * uma pergunta só, e em resumo: **o resultado publicado se sustenta?**
+ * Ela sobe em camadas de força probatória, da mais fraca para a mais forte,
+ * porque é assim que uma auditoria se lê sem enganar:
  *
- * As duas coisas se confundem com facilidade e não deveriam. Uma lista de
- * quinze desvios estatísticos parece grave e pode não ser nada; a pergunta
- * que decide é quanto volume esses desvios carregam, contra quanto volume
- * seria preciso para virar o resultado. É essa razão que esta tela põe em
- * primeiro plano.
+ * 1. **Consistência interna** — as identidades contábeis fecham? É o teste
+ *    mais fraco: qualquer manipulação competente preserva essas igualdades,
+ *    porque quem fabrica um total também ajusta as parcelas. Fechar não prova
+ *    nada; **não** fechar seria devastador.
+ * 2. **Peso** — o que destoa tem volume para mudar o resultado? Separa achado
+ *    material de curiosidade estatística.
+ * 3. **Distribuição entre seções** — a bateria forense. Aqui a manipulação
+ *    começa a ter dificuldade: é fácil acertar um total, difícil acertar
+ *    meio milhão de distribuições simultaneamente.
+ * 4. **Duas origens** — boletins contra divulgação. O único teste que não
+ *    verifica uma fonte contra ela mesma.
  *
- * ## O que ela não faz
+ * ## O limite, dito desde o começo
  *
- * Não conclui fraude, e também não a descarta. Conta que fecha prova que a
- * aritmética publicada é internamente consistente — não prova que os votos
- * publicados correspondem ao que foi votado, o que nenhuma estatística sobre
- * agregados pode provar. Por isso os limites vêm do backend junto com o
- * resultado e são exibidos na mesma tela, e não escondidos num rodapé: um
- * relatório que só mostra o que passou no teste convida a ler "passou" como
- * "está provado".
+ * Nenhuma camada alcança manipulação ocorrida **antes** de os dois produtos
+ * do TSE serem gerados. Se o número já entrou errado na totalização, os dois
+ * repetem o mesmo erro em harmonia perfeita e toda esta página fica verde.
+ * Quem responde isso é o boletim assinado conferido fisicamente na seção.
+ * Isso não é ressalva de rodapé: está no topo da página.
  */
 export default function PaginaAuditoria() {
   const [ambiente, setAmbiente] = useState<Ambiente>(AMBIENTES[0]);
   const [dados, setDados] = useState<AuditoriaResposta | null>(null);
+  const [forense, setForense] = useState<ForenseResposta | null>(null);
+  const [boletins, setBoletins] = useState<BoletinsResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
     setDados(null);
+    setForense(null);
+    setBoletins(null);
     setErro(null);
-    // O turno anterior é o outro ambiente oficial da lista. Sem ele as contas
-    // entre turnos não saem, e é melhor não saírem do que sair comparando com
-    // um turno que não é o anterior.
+    const api = criarApi(ambiente);
     const anterior = AMBIENTES.find(
       (a) => !a.sintetico && a.eleicao && a.eleicao !== ambiente.eleicao,
     )?.eleicao;
-    criarApi(ambiente)
+    api
       .auditoria(ambiente.sintetico ? undefined : anterior)
       .then((d) => vivo && setDados(d))
       .catch((e) => vivo && setErro(String(e)));
+
+    // Os boletins são de outro pacote e de outro relógio: vêm por turno,
+    // publicados dias depois. Falham em silêncio enquanto não existem, que é
+    // estado legítimo e não erro.
+    const ele = ambiente.eleicao;
+    if (ele) {
+      const turno = ele === 6258 ? 2 : 1;
+      api.forense(ele, turno).then((d) => vivo && setForense(d)).catch(() => undefined);
+      api.boletins(ele, turno).then((d) => vivo && setBoletins(d)).catch(() => undefined);
+    }
     return () => {
       vivo = false;
     };
@@ -69,8 +93,8 @@ export default function PaginaAuditoria() {
             AUDITORIA DO RESULTADO
           </h1>
           <p className="mt-0.5 text-[11px] text-[var(--texto-fraco)]">
-            Consistência aritmética e peso do que destoa — cálculo nosso, não
-            dado do TSE
+            Consistência, peso, distribuição entre seções e confronto entre
+            origens — cálculo nosso, nunca dado oficial
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -84,7 +108,7 @@ export default function PaginaAuditoria() {
             href="/analise"
             className="text-[11px] tracking-wider text-[var(--texto-fraco)] hover:text-[var(--texto)]"
           >
-            ANÁLISE DETALHADA
+            ANÁLISE
           </a>
           <div className="flex overflow-hidden border border-[var(--borda)]">
             {AMBIENTES.map((a) => (
@@ -106,6 +130,8 @@ export default function PaginaAuditoria() {
         </div>
       </header>
 
+      <Advertencia />
+
       {erro ? (
         <p className="py-10 text-center text-[12px] text-[var(--texto-fraco)]">
           falha ao carregar: {erro}
@@ -119,36 +145,69 @@ export default function PaginaAuditoria() {
           sem apuração suficiente para auditar
         </p>
       ) : (
-        <Relatorio d={dados} />
+        <Relatorio d={dados} f={forense} b={boletins} />
       )}
     </main>
   );
 }
 
-function Relatorio({ d }: { d: AuditoriaResposta }) {
+/** O limite do método, antes de qualquer resultado. */
+function Advertencia() {
+  return (
+    <div className="mb-4 border border-[var(--aviso-borda)] bg-[var(--aviso-fundo)] p-3">
+      <p className="text-[12px] font-bold text-[var(--amarelo)]">
+        LEIA ANTES DOS NÚMEROS
+      </p>
+      <p className="mt-1 max-w-[100ch] text-[11px] leading-relaxed text-[var(--texto)]">
+        Esta página <strong>não prova</strong> que a eleição foi limpa, e
+        também não prova o contrário. Todos os testes aqui rodam sobre dados
+        publicados pelo próprio TSE. Se um número já tiver entrado errado na
+        totalização, os produtos do tribunal repetem o mesmo erro em harmonia
+        e toda esta tela fica verde. O que a página faz é delimitar{" "}
+        <strong>onde a manipulação não está</strong> — e cada teste que passa
+        estreita o espaço onde ela ainda poderia estar. O único teste que
+        escapa dessa circularidade é conferir o boletim de urna assinado, em
+        papel, na seção.
+      </p>
+    </div>
+  );
+}
+
+function Relatorio({
+  d,
+  f,
+  b,
+}: {
+  d: AuditoriaResposta;
+  f: ForenseResposta | null;
+  b: BoletinsResposta | null;
+}) {
   const contasFecham = d.contas.length > 0 && d.contas.every((c) => c.fecha);
   const viraria = d.cenarios.some((c) => c.muda_o_vencedor);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <Vereditos
         contasFecham={contasFecham}
         temContas={d.contas.length > 0}
         material={d.achado_material}
         viraria={viraria}
+        f={f}
+        b={b}
       />
 
       <Placar d={d} />
 
-      <section>
-        <Titulo
-          texto="1 · AS CONTAS FECHAM?"
-          sub="Identidades que têm de valer se os números publicados forem coerentes entre si. O resíduo é a prova: zero, ou não fecha."
-        />
+      <Secao
+        n="1"
+        forca="força probatória: BAIXA"
+        titulo="CONSISTÊNCIA INTERNA"
+        sub="As identidades contábeis fecham? Qualquer manipulação competente preserva estas igualdades — quem fabrica um total ajusta as parcelas. Fechar não prova nada; não fechar seria devastador."
+      >
         {d.contas.length === 0 ? (
           <Nota>
-            As contas entre turnos precisam do turno anterior, que não está
-            disponível neste ambiente.
+            As contas entre turnos precisam do turno anterior, indisponível
+            neste ambiente.
           </Nota>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
@@ -157,14 +216,15 @@ function Relatorio({ d }: { d: AuditoriaResposta }) {
             ))}
           </div>
         )}
-      </section>
+      </Secao>
 
       {Object.keys(d.reparticao).length > 0 && (
-        <section>
-          <Titulo
-            texto="2 · PARA ONDE FOI O QUE ESTAVA EM DISPUTA"
-            sub="A bolsa do 2º turno é tudo o que os finalistas tinham a ganhar: os votos dos eliminados mais os válidos novos. Aqui é como ela se repartiu."
-          />
+        <Secao
+          n="2"
+          forca="contexto"
+          titulo="PARA ONDE FOI O QUE ESTAVA EM DISPUTA"
+          sub="A bolsa do 2º turno é tudo o que os finalistas tinham a ganhar: votos dos eliminados mais válidos novos. Repartição desigual é o normal de um 2º turno — quem foi eliminado não divide os seus votos meio a meio, e quem não votou no 1º turno não é amostra aleatória."
+        >
           <div className="flex flex-col gap-2 border border-[var(--borda)] p-3">
             {Object.entries(d.reparticao).map(([n, pct]) => {
               const cor = corCandidato(n);
@@ -198,34 +258,22 @@ function Relatorio({ d }: { d: AuditoriaResposta }) {
                 </div>
               );
             })}
-            <Nota>
-              Repartição desigual da bolsa é o comportamento normal de um 2º
-              turno, não um sinal: quem foi eliminado não distribui os seus
-              votos meio a meio, e quem não votou no 1º turno não é uma amostra
-              aleatória do eleitorado.
-            </Nota>
           </div>
-        </section>
+        </Secao>
       )}
 
-      <section>
-        <Titulo
-          texto="3 · O QUE DESTOA TEM PESO PARA MUDAR O RESULTADO?"
-          sub="A pergunta que decide. Um lote pode destoar muito e não mudar nada, se for pequeno — e é o tamanho, não a estranheza, que define consequência."
-        />
+      <Secao
+        n="3"
+        forca="força probatória: MÉDIA"
+        titulo="PESO DO QUE DESTOA"
+        sub="Um lote pode destoar muito e não mudar nada, se for pequeno. É o tamanho, não a estranheza, que define consequência — e é esta razão que separa achado material de curiosidade."
+      >
         <Peso d={d} />
-      </section>
-
-      <section>
-        <Titulo
-          texto="4 · CENÁRIOS DE ESTRESSE"
-          sub="O resultado é submetido ao pior caso imaginável para ver se sobrevive. Nenhum destes é uma acusação; são limites superiores de estrago."
-        />
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
           {d.cenarios.map((c) => (
             <div
               key={c.nome}
-              className="border border-[var(--borda)] p-3"
+              className="border p-3"
               style={{
                 borderColor: c.muda_o_vencedor
                   ? "var(--vermelho)"
@@ -254,13 +302,58 @@ function Relatorio({ d }: { d: AuditoriaResposta }) {
             </div>
           ))}
         </div>
-      </section>
+      </Secao>
 
-      <section>
-        <Titulo
-          texto="5 · O QUE ESTA AUDITORIA NÃO RESPONDE"
-          sub="Está aqui por desenho. Relatório que só mostra o que passou no teste convida a ler “passou” como “está provado”."
-        />
+      <Secao
+        n="4"
+        forca="força probatória: ALTA"
+        titulo="DISTRIBUIÇÃO ENTRE AS SEÇÕES"
+        sub="Aqui a manipulação começa a ter dificuldade. Acertar um total nacional é fácil; acertar meio milhão de distribuições de seção ao mesmo tempo, sem deformar nenhuma, é outra coisa. Métodos consagrados em election forensics — Klimek, Myagkov–Ordeshook–Shaikin, Beber–Scacco."
+      >
+        {!f || f.secoes === 0 ? (
+          <p className="border border-[var(--borda)] p-3 text-[11px] leading-snug text-[var(--texto-fraco)]">
+            Dados de seção ainda não carregados para este turno. Vêm do pacote
+            de boletins dos dados abertos do TSE, publicado dias depois do
+            pleito — não existem na noite da apuração.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className="text-[11px] text-[var(--texto-fraco)]">
+              {inteiro(f.secoes)} seções analisadas · {f.versao}
+            </p>
+            <Impossibilidades d={f} />
+            <ImpressaoDigital d={f} />
+            <CorrelacoesPorUf d={f} />
+            <div className="grid gap-3 md:grid-cols-2">
+              {f.testes.map((t) => (
+                <Teste key={t.nome} t={t} />
+              ))}
+            </div>
+            <Nota>
+              Com centenas de milhares de seções qualquer teste encontra
+              desvio significativo, porque poder estatístico cresce com a
+              amostra. O que importa não é se o desvio é significativo, e sim
+              se é grande e se tem volume — que é o que a seção 3 mede.
+            </Nota>
+          </div>
+        )}
+      </Secao>
+
+      <Secao
+        n="5"
+        forca="força probatória: A MAIOR DISPONÍVEL AQUI"
+        titulo="DUAS ORIGENS INDEPENDENTES"
+        sub="O único teste que não verifica uma fonte contra ela mesma. A divulgação sai de resultados.tse.jus.br durante a noite; os boletins saem do portal de dados abertos, depois, por outro caminho. Divergência é achado forte. Convergência é necessária e não suficiente."
+      >
+        {b ? <Boletins d={b} /> : <Nota>carregando</Nota>}
+      </Secao>
+
+      <Secao
+        n="6"
+        forca=""
+        titulo="O QUE ESTA AUDITORIA NÃO RESPONDE"
+        sub="Está aqui por desenho. Relatório que só mostra o que passou no teste convida a ler “passou” como “está provado”."
+      >
         <ul className="flex flex-col gap-1.5 border border-[var(--aviso-borda)] bg-[var(--aviso-fundo)] p-3">
           {d.limites.map((l) => (
             <li
@@ -271,33 +364,47 @@ function Relatorio({ d }: { d: AuditoriaResposta }) {
               <span>{l}</span>
             </li>
           ))}
+          <li className="flex gap-2 text-[11px] leading-snug text-[var(--texto)]">
+            <span className="text-[var(--amarelo)]">▸</span>
+            <span>
+              Manipulação ocorrida antes de a urna assinar o boletim não
+              aparece em teste nenhum desta página. Só auditoria física da
+              urna e votação paralela alcançam isso.
+            </span>
+          </li>
         </ul>
-      </section>
+      </Secao>
 
-      <p className="pb-6 text-[10px] text-[var(--texto-fraco)]">
-        {d.versao} · eleição {d.eleicao} · abrangência {d.abrangencia} ·{" "}
+      <p className="pb-8 text-[10px] leading-relaxed text-[var(--texto-fraco)]">
+        {d.versao}
+        {f ? ` · ${f.versao}` : ""} · eleição {d.eleicao} · abrangência{" "}
+        {d.abrangencia} ·{" "}
         {Number(d.pct_apurado).toLocaleString("pt-BR", {
           minimumFractionDigits: 2,
         })}
-        % apurado · cálculo nosso sobre dado oficial do TSE, nunca apresentado
-        como resultado oficial
+        % apurado. Todo número desta página é cálculo nosso sobre dado oficial
+        do TSE, e nunca é apresentado como resultado oficial.
       </p>
     </div>
   );
 }
 
-/** As três respostas de uma linha, antes de qualquer número. */
 function Vereditos({
   contasFecham,
   temContas,
   material,
   viraria,
+  f,
+  b,
 }: {
   contasFecham: boolean;
   temContas: boolean;
   material: boolean;
   viraria: boolean;
+  f: ForenseResposta | null;
+  b: BoletinsResposta | null;
 }) {
+  const impossiveis = f?.impossibilidades_total;
   const itens = [
     {
       p: "A aritmética publicada fecha?",
@@ -306,27 +413,38 @@ function Vereditos({
       neutro: !temContas,
     },
     {
-      p: "O que destoa tem peso para mudar o resultado?",
+      p: "O que destoa pesa o bastante para virar?",
       r: material ? "SIM" : "NÃO",
       ok: !material,
       neutro: false,
     },
     {
-      p: "Algum cenário de estresse vira o vencedor?",
-      r: viraria ? "SIM" : "NÃO",
-      ok: !viraria,
-      neutro: false,
+      p: "Há seção aritmeticamente impossível?",
+      r:
+        impossiveis === undefined
+          ? "SEM DADO"
+          : impossiveis > 0
+            ? inteiro(impossiveis)
+            : "NENHUMA",
+      ok: impossiveis === 0,
+      neutro: impossiveis === undefined,
+    },
+    {
+      p: "Boletins e divulgação dizem o mesmo?",
+      r: !b?.disponivel ? "SEM DADO" : b.tudo_confere ? "SIM" : "NÃO",
+      ok: Boolean(b?.disponivel && b.tudo_confere),
+      neutro: !b?.disponivel,
     },
   ];
   return (
-    <div className="grid gap-2 md:grid-cols-3">
+    <div className="grid gap-2 md:grid-cols-4">
       {itens.map((i) => (
         <div key={i.p} className="border border-[var(--borda)] p-3">
           <p className="text-[11px] leading-snug text-[var(--texto-fraco)]">
             {i.p}
           </p>
           <p
-            className="mt-1.5 text-[20px] font-bold leading-none"
+            className="mt-1.5 text-[19px] font-bold leading-none"
             style={{
               color: i.neutro
                 ? "var(--texto-fraco)"
@@ -340,6 +458,41 @@ function Vereditos({
         </div>
       ))}
     </div>
+  );
+}
+
+function Secao({
+  n,
+  forca,
+  titulo,
+  sub,
+  children,
+}: {
+  n: string;
+  forca: string;
+  titulo: string;
+  sub: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <div className="mb-2">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h2 className="text-[12px] font-bold tracking-[0.14em] text-[var(--azul-claro)]">
+            {n} · {titulo}
+          </h2>
+          {forca && (
+            <span className="font-mono text-[9px] tracking-wider text-[var(--texto-fraco)]">
+              {forca}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 max-w-[100ch] text-[11px] leading-snug text-[var(--texto-fraco)]">
+          {sub}
+        </p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -370,8 +523,6 @@ function Placar({ d }: { d: AuditoriaResposta }) {
 function Peso({ d }: { d: AuditoriaResposta }) {
   const fator = Number(d.fator_de_alavancagem) || 0;
   const pct = Number(d.pct_votos_marcados) || 0;
-  // Escala logarítmica seria mais justa, mas ilegível aqui: o que a barra
-  // precisa mostrar é que uma das duas quantidades some ao lado da outra.
   const largura = Math.max(0.3, Math.min(100, fator * 100));
   return (
     <div className="border border-[var(--borda)] p-3">
@@ -380,7 +531,7 @@ function Peso({ d }: { d: AuditoriaResposta }) {
           <p className="text-[11px] tracking-[0.1em] text-[var(--texto-fraco)]">
             VOTOS QUE PRECISARIAM TROCAR DE LADO PARA EMPATAR
           </p>
-          <p className="mt-1 font-mono text-[26px] font-bold leading-none text-[var(--texto)]">
+          <p className="mt-1 font-mono text-[26px] font-bold leading-none">
             {inteiro(d.votos_para_empatar)}
           </p>
           <p className="mt-1 text-[10px] leading-snug text-[var(--texto-fraco)]">
@@ -395,7 +546,9 @@ function Peso({ d }: { d: AuditoriaResposta }) {
           <p
             className="mt-1 font-mono text-[26px] font-bold leading-none"
             style={{
-              color: d.achado_material ? "var(--vermelho)" : "var(--verde-claro)",
+              color: d.achado_material
+                ? "var(--vermelho)"
+                : "var(--verde-claro)",
             }}
           >
             {inteiro(d.votos_marcados)}
@@ -408,7 +561,6 @@ function Peso({ d }: { d: AuditoriaResposta }) {
           </p>
         </div>
       </div>
-
       <div className="mt-3 h-4 w-full overflow-hidden rounded-full bg-[var(--trilho)]">
         <div
           className="h-full rounded-full"
@@ -420,18 +572,20 @@ function Peso({ d }: { d: AuditoriaResposta }) {
           }}
         />
       </div>
-      <p className="mt-1.5 text-[11px] leading-snug text-[var(--texto)]">
+      <p className="mt-1.5 text-[11px] leading-snug">
         Os lotes marcados carregam{" "}
         <strong
           style={{
-            color: d.achado_material ? "var(--vermelho)" : "var(--verde-claro)",
+            color: d.achado_material
+              ? "var(--vermelho)"
+              : "var(--verde-claro)",
           }}
         >
           {fator.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}×
         </strong>{" "}
         do volume necessário para empatar.{" "}
         {d.achado_material
-          ? "Acima de 1: há volume suficiente para que o achado importe, e ele precisa ser investigado na origem."
+          ? "Acima de 1: há volume suficiente para o achado importar, e ele precisa ser investigado na origem."
           : "Abaixo de 1: mesmo que cada voto marcado fosse fraudulento e estivesse no lado errado, não daria para mudar o resultado."}
       </p>
     </div>
@@ -442,17 +596,13 @@ function Conta({ c }: { c: ContaFechada }) {
   return (
     <div
       className="border p-3"
-      style={{
-        borderColor: c.fecha ? "var(--verde)" : "var(--vermelho)",
-      }}
+      style={{ borderColor: c.fecha ? "var(--verde)" : "var(--vermelho)" }}
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[12px] font-bold">{c.nome}</p>
         <span
           className="px-1.5 py-px text-[10px] font-bold text-black"
-          style={{
-            background: c.fecha ? "var(--verde)" : "var(--vermelho)",
-          }}
+          style={{ background: c.fecha ? "var(--verde)" : "var(--vermelho)" }}
         >
           {c.fecha ? "FECHA" : "NÃO FECHA"}
         </span>
@@ -464,9 +614,7 @@ function Conta({ c }: { c: ContaFechada }) {
         {Object.entries(c.parcelas).map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3">
             <dt className="text-[11px] text-[var(--texto-fraco)]">{k}</dt>
-            <dd className="font-mono text-[12px] text-[var(--texto)]">
-              {inteiro(v)}
-            </dd>
+            <dd className="font-mono text-[12px]">{inteiro(v)}</dd>
           </div>
         ))}
         <div className="mt-1 flex justify-between gap-3 border-t border-[var(--borda)] pt-1">
@@ -474,9 +622,7 @@ function Conta({ c }: { c: ContaFechada }) {
           <dd className="font-mono text-[13px] font-bold">{inteiro(c.obtido)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-[11px] text-[var(--texto-fraco)]">
-            tinha de dar
-          </dt>
+          <dt className="text-[11px] text-[var(--texto-fraco)]">tinha de dar</dt>
           <dd className="font-mono text-[12px]">{inteiro(c.esperado)}</dd>
         </div>
         <div className="flex justify-between gap-3">
@@ -495,22 +641,9 @@ function Conta({ c }: { c: ContaFechada }) {
   );
 }
 
-function Titulo({ texto, sub }: { texto: string; sub: string }) {
-  return (
-    <div className="mb-2">
-      <h2 className="text-[12px] font-bold tracking-[0.14em] text-[var(--azul-claro)]">
-        {texto}
-      </h2>
-      <p className="mt-0.5 max-w-[80ch] text-[11px] leading-snug text-[var(--texto-fraco)]">
-        {sub}
-      </p>
-    </div>
-  );
-}
-
 function Nota({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mt-1 text-[10px] leading-snug text-[var(--texto-fraco)]">
+    <p className="text-[10px] leading-snug text-[var(--texto-fraco)]">
       {children}
     </p>
   );

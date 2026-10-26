@@ -271,8 +271,83 @@ export function criarApi(amb: Ambiente) {
           anterior ? `eleicao_anterior=${anterior}` : undefined,
         ),
       ),
+    /**
+     * Bateria forense sobre dados de seção.
+     *
+     * `turno` é explícito porque os boletins vêm do pacote de dados abertos,
+     * que é publicado por turno e dias depois do pleito — não acompanha o
+     * ambiente selecionado na tela.
+     */
+    forense: (eleicao: number, turno: number) =>
+      buscar<ForenseResposta>(
+        `${amb.base}/analise/forense?eleicao=${eleicao}&turno=${turno}`,
+      ),
+    boletins: (eleicao: number, turno: number) =>
+      buscar<BoletinsResposta>(
+        `${amb.base}/analise/boletins?eleicao=${eleicao}&turno=${turno}`,
+      ),
   };
 }
+
+export type TesteForense = {
+  nome: string;
+  valor: number;
+  esperado: string;
+  leitura: string;
+  classe: "NORMAL" | "ATENCAO" | "DESVIO_ESTATISTICO" | "NAO_APLICAVEL";
+  detalhes: Record<string, unknown>;
+};
+
+export type ForenseResposta = {
+  versao: string;
+  candidato?: string;
+  secoes: number;
+  ufs: {
+    uf: string;
+    secoes: number;
+    correlacao: number;
+    classe: string;
+    pct_canto: number;
+  }[];
+  piores_correlacoes?: {
+    uf: string;
+    secoes: number;
+    correlacao: number;
+    classe: string;
+    pct_canto: number;
+  }[];
+  impossibilidades?: {
+    uf: string;
+    municipio: string;
+    zona: number;
+    secao: number;
+    tipo: string;
+    detalhe: string;
+  }[];
+  impossibilidades_total?: number;
+  impressao_digital?: {
+    passos: number;
+    grade: number[][];
+    secoes: number;
+    canto: number;
+    pct_canto: number;
+    candidato: string;
+  };
+  testes: TesteForense[];
+};
+
+export type BoletinsResposta = {
+  disponivel: boolean;
+  secoes?: number;
+  tudo_confere?: boolean;
+  comparacao?: {
+    campo: string;
+    boletim: number;
+    divulgacao: number;
+    diferenca: number;
+    confere: boolean;
+  }[];
+};
 
 /** Uma identidade contábil e o seu resíduo. */
 export type ContaFechada = {
