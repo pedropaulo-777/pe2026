@@ -85,15 +85,26 @@ export function MapaCidades({
 
   // Mede o contêiner em vez de assumir tamanho: o mapa divide a coluna com
   // as abas e a altura disponível muda com a janela.
+  //
+  // A medida direta na montagem não é redundante com o `ResizeObserver` — é o
+  // caminho principal. O RO foi observado não disparar a primeira notificação
+  // quando o painel está numa aba de fundo, e o componente monta exatamente
+  // aí, ao trocar de aba. Sem esta linha o canvas nascia 0×0 e nada aparecia.
   useEffect(() => {
     const el = caixaRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => {
-      const { width, height } = e.contentRect;
-      setDim({ w: Math.floor(width), h: Math.floor(height) });
-    });
+    const medir = () => {
+      const r = el.getBoundingClientRect();
+      setDim({ w: Math.floor(r.width), h: Math.floor(r.height) });
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("resize", medir);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", medir);
+    };
   }, []);
 
   const porIbge = useMemo(
@@ -126,8 +137,10 @@ export function MapaCidades({
       ctx.beginPath();
       caminho(f as never);
       if (!d?.lider_numero) {
-        ctx.fillStyle = "var(--trilho)";
-        ctx.fillStyle = "#1a2430";
+        // Literal, e não `var(--trilho)`: canvas não resolve custom property
+        // de CSS, e um valor inválido é descartado em silêncio — o polígono
+        // sairia com a cor do anterior, que é pior que cinza.
+        ctx.fillStyle = "#16202b";
       } else {
         const cor = corCandidato(d.lider_numero);
         // Margem de 0 a 30 pontos mapeada em opacidade de 0,25 a 1. O piso
