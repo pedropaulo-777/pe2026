@@ -72,9 +72,14 @@ UFS = (
 CARGO_PRESIDENTE = "1"
 NOMINAL, BRANCO, NULO = "1", "2", "3"
 
-#: Linhas acumuladas antes de cada gravacao. Lotes maiores gastam memoria que
-#: a VM nao tem; menores multiplicam ida e volta ao banco.
-LOTE = 5_000
+#: Linhas acumuladas antes de cada gravacao.
+#:
+#: O teto nao e de memoria, e do protocolo: o Postgres aceita no maximo 65535
+#: parametros por comando, e cada secao ocupa 15 colunas. 5000 linhas davam
+#: 75 mil parametros e o INSERT era recusado -- so nao quebrou em RR e ZZ
+#: porque as duas tem menos de 4369 secoes e nunca chegaram a encher o lote.
+#: 2000 deixa folga para a tabela ganhar coluna sem voltar a estourar.
+LOTE = 2_000
 
 
 def url_zip(uf: str, turno: int, carimbo: str) -> str:
