@@ -143,6 +143,23 @@ export default function Painel() {
 
           <TelaCheia />
 
+          {/* As duas telas de conferência eram alcançáveis só digitando o
+              endereço. Separadas porque respondem perguntas diferentes:
+              ANÁLISE mostra lote a lote o que mudou e quando; AUDITORIA
+              resume se o resultado publicado se sustenta. */}
+          <a
+            href="/analise"
+            className="font-mono text-[10px] tracking-wider text-[var(--texto-fraco)] hover:text-[var(--texto)]"
+          >
+            ANÁLISE
+          </a>
+          <a
+            href="/auditoria"
+            className="font-mono text-[10px] tracking-wider text-[var(--texto-fraco)] hover:text-[var(--texto)]"
+          >
+            AUDITORIA
+          </a>
+
           <div className="flex overflow-hidden border border-[var(--borda)]">
             {AMBIENTES.map((a) => (
               <button

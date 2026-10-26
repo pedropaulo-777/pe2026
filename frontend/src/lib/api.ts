@@ -256,7 +256,71 @@ export function criarApi(amb: Ambiente) {
     status: () => buscar<StatusColeta>(montar(amb, "/oficial/status")),
     analise: (limite = 2000) =>
       buscar<AnaliseResposta>(montar(amb, "/analise/padrao", `limite=${limite}`)),
+    /**
+     * Auditoria do resultado.
+     *
+     * `anterior` é a eleição do turno passado e habilita as contas entre
+     * turnos. Omitida, o relatório sai só com a parte de um turno só — em vez
+     * de comparar com um turno que não existe.
+     */
+    auditoria: (anterior?: number) =>
+      buscar<AuditoriaResposta>(
+        montar(
+          amb,
+          "/analise/auditoria",
+          anterior ? `eleicao_anterior=${anterior}` : undefined,
+        ),
+      ),
   };
 }
+
+/** Uma identidade contábil e o seu resíduo. */
+export type ContaFechada = {
+  nome: string;
+  descricao: string;
+  parcelas: Record<string, number>;
+  esperado: number;
+  obtido: number;
+  residuo: number;
+  fecha: boolean;
+};
+
+/** Um "e se" aplicado ao resultado, com a margem que sobraria. */
+export type CenarioDeEstresse = {
+  nome: string;
+  descricao: string;
+  margem_restante: number;
+  muda_o_vencedor: boolean;
+};
+
+export type AuditoriaResposta = {
+  origem: "analise";
+  eleicao: number;
+  cargo: number;
+  abrangencia: string;
+  versao: string;
+  gerado_em: string;
+  lider_numero: string | null;
+  lider_nome: string | null;
+  segundo_numero: string | null;
+  segundo_nome: string | null;
+  margem_votos: number;
+  margem_pontos: string;
+  votos_validos: number;
+  pct_apurado: string;
+  contas: ContaFechada[];
+  reparticao: Record<string, string>;
+  lotes_marcados: number;
+  lotes_totais: number;
+  secoes_marcadas: number;
+  votos_marcados: number;
+  pct_votos_marcados: string;
+  votos_para_empatar: number;
+  fator_de_alavancagem: string;
+  achado_material: boolean;
+  cenarios: CenarioDeEstresse[];
+  eventos_por_classe: Record<string, number>;
+  limites: string[];
+};
 
 export type ApiCliente = ReturnType<typeof criarApi>;
