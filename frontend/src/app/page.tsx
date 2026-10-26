@@ -24,6 +24,7 @@ import { Telemetria } from "@/components/noc/Telemetria";
 import { Comunicacoes } from "@/components/noc/Comunicacoes";
 import { MovimentoReduzido } from "@/components/noc/MovimentoReduzido";
 import { AlertaSonoro } from "@/components/noc/AlertaSonoro";
+import { MapaCidades } from "@/components/noc/MapaCidades";
 import { Regioes } from "@/components/noc/Regioes";
 import { Relogio } from "@/components/noc/Relogio";
 import { SeletorTema } from "@/components/noc/SeletorTema";
@@ -46,7 +47,7 @@ export default function Painel() {
   const fotos = useFotos();
   const [selecionada, setSelecionada] = useState<string | null>(null);
   const [vistaDoMapa, setVistaDoMapa] = useState<
-    "brasil" | "regioes" | "exterior"
+    "brasil" | "cidades" | "regioes" | "exterior"
   >("brasil");
 
   const { resultado, ufs, status, conectado, semDados, erro } =
@@ -303,7 +304,7 @@ export default function Painel() {
               somado ao nacional, invisível. A aba dá um lugar a ele sem
               inventar desenho de país no mapa do Brasil. */}
           <div className="flex shrink-0 justify-center gap-1 pb-1">
-            {(["brasil", "regioes", "exterior"] as const).map((v) => (
+            {(["brasil", "cidades", "regioes", "exterior"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -316,10 +317,12 @@ export default function Painel() {
                 }`}
               >
                 {v === "brasil"
-                  ? "BRASIL"
-                  : v === "regioes"
-                    ? "REGIÕES"
-                    : "EXTERIOR"}
+                  ? "ESTADOS"
+                  : v === "cidades"
+                    ? "CIDADES"
+                    : v === "regioes"
+                      ? "REGIÕES"
+                      : "EXTERIOR"}
                 {vistaDoMapa === v && (
                   <span className="mt-0.5 block h-px w-full bg-[var(--amarelo)]" />
                 )}
@@ -330,6 +333,11 @@ export default function Painel() {
           <div className="relative min-w-0 flex-1">
             {vistaDoMapa === "exterior" ? (
               <Exterior
+                ambiente={ambiente}
+                gatilho={resultado?.snapshot_id ?? null}
+              />
+            ) : vistaDoMapa === "cidades" ? (
+              <MapaCidades
                 ambiente={ambiente}
                 gatilho={resultado?.snapshot_id ?? null}
               />

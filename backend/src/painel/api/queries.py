@@ -18,6 +18,7 @@ from painel.analise import blocos as blocos_mod
 from painel.analise import forense
 from painel.config import get_settings
 from painel.db.models import (
+    MunicipioResultado,
     PaisResultado,
     CandidateResult,
     NationalResult,
@@ -952,3 +953,51 @@ def conferir_boletins(
         "comparacao": comparacao,
         "tudo_confere": bool(comparacao) and all(c["confere"] for c in comparacao),
     }
+
+
+def resumo_municipios(
+    session: Session, eleicao: int, turno: int, cargo: int
+) -> list[schemas.ResumoMunicipio]:
+    """Uma linha por municipio, enxuta, para pintar a malha.
+
+    Deliberadamente magra: sao ~5.570 linhas num unico retorno, e cada campo a
+    mais multiplica por 5.570. Fica so o que a cor e a dica de tela usam --
+    quem lidera, por quanto, e quanto foi apurado. Detalhe de municipio, se um
+    dia houver, pede rota propria em vez de engordar esta.
+    """
+    linhas = session.execute(
+        select(MunicipioResultado)
+        .where(
+            MunicipioResultado.eleicao == eleicao,
+            MunicipioResultado.turno == turno,
+            MunicipioResultado.cargo == cargo,
+        )
+        .order_by(MunicipioResultado.uf, MunicipioResultado.nome)
+    ).scalars()
+
+    saida: list[schemas.ResumoMunicipio] = []
+    for l in linhas:
+        votos = {k: int(v) for k, v in (l.por_candidato or {}).items()}
+        ordenados = sorted(votos.items(), key=lambda kv: -kv[1])
+        lider = ordenados[0][0] if ordenados and ordenados[0][1] > 0 else None
+        # Margem em pontos sobre os validos: e ela que modula a intensidade da
+        # cor. Sem validos nao ha margem, e o municipio fica cinza.
+        margem = Decimal(0)
+        if lider and l.votos_validos > 0 and len(ordenados) > 1:
+            margem = Decimal(
+                str(round((ordenados[0][1] - ordenados[1][1]) * 100
+                          / l.votos_validos, 2))
+            )
+        saida.append(
+            schemas.ResumoMunicipio(
+                uf=l.uf,
+                codigo_ibge=l.codigo_ibge,
+                nome=l.nome,
+                percentual_totalizado=Decimal(l.pct_secoes_totalizadas),
+                votos_validos=l.votos_validos,
+                lider_numero=lider,
+                margem_pontos=margem,
+                por_candidato=votos,
+            )
+        )
+    return saida

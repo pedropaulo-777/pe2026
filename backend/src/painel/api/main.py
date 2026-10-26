@@ -250,6 +250,29 @@ async def analise_auditoria(
     )
 
 
+@app.get(
+    "/oficial/municipios",
+    response_model=list[schemas.ResumoMunicipio],
+    tags=["oficial"],
+)
+async def municipios(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=2),
+    cargo: int | None = Query(default=None),
+) -> list[schemas.ResumoMunicipio]:
+    """Resultado por municipio, para a aba CIDADES do mapa.
+
+    Exige a coleta municipal (`tools/coletor_municipios.py`), que e uma
+    passada unica rodada depois do fim da apuracao -- nao e alimentada pelo
+    collector da noite, que para em UF.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.resumo_municipios(
+        session, eleicao or padrao_eleicao, turno, cargo or padrao_cargo
+    )
+
+
 @app.get("/analise/forense", tags=["analise"])
 async def analise_forense(
     session: Session = Depends(get_session),

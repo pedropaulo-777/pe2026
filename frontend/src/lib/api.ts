@@ -272,6 +272,17 @@ export function criarApi(amb: Ambiente) {
         ),
       ),
     /**
+     * Resultado por município, para a aba CIDADES do mapa.
+     *
+     * `turno` é explícito porque a coleta municipal é uma passada única,
+     * rodada depois do fim da apuração — não acompanha o collector da noite,
+     * que para em UF.
+     */
+    municipios: (turno: number) =>
+      buscar<ResumoMunicipio[]>(
+        montar(amb, "/oficial/municipios", `turno=${turno}`),
+      ),
+    /**
      * Bateria forense sobre dados de seção.
      *
      * `turno` é explícito porque os boletins vêm do pacote de dados abertos,
@@ -288,6 +299,20 @@ export function criarApi(amb: Ambiente) {
       ),
   };
 }
+
+/** Um município, no mínimo que a malha precisa para ser pintada. */
+export type ResumoMunicipio = {
+  uf: string;
+  /** Chave de junção com a malha, que usa o código do IBGE e não o do TSE. */
+  codigo_ibge: string;
+  nome: string;
+  percentual_totalizado: string;
+  votos_validos: number;
+  lider_numero: string | null;
+  /** Margem do líder sobre o segundo, em pontos. Modula a intensidade da cor. */
+  margem_pontos: string;
+  por_candidato: Record<string, number>;
+};
 
 export type TesteForense = {
   nome: string;

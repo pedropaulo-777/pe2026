@@ -300,6 +300,26 @@ class AuditoriaResposta(_Base):
     limites: list[str] = []
 
 
+class ResumoMunicipio(_Base):
+    """Um município, no mínimo que a malha precisa para ser pintada.
+
+    Magro de propósito: são ~5.570 linhas num retorno só, e cada campo a mais
+    multiplica por 5.570. `codigo_ibge` é a chave de junção com a malha, que
+    usa o código do IBGE e não o do TSE.
+    """
+
+    uf: str
+    codigo_ibge: str
+    nome: str
+    percentual_totalizado: Decimal
+    votos_validos: int
+    lider_numero: str | None
+    #: Margem do líder sobre o segundo, em pontos dos válidos. Modula a
+    #: intensidade da cor: liderança apertada não pode parecer goleada.
+    margem_pontos: Decimal
+    por_candidato: dict[str, int]
+
+
 class ResumoPais(_Base):
     """Uma cidade do exterior. Recorte da abrangência `zz` do TSE."""
 
