@@ -342,3 +342,49 @@ class PaisResultado(Base):
         ),
         Index("ix_pais_eleicao", "eleicao", "turno", "cargo"),
     )
+
+
+class SecaoResultado(Base):
+    """Resultado de uma urna, vindo do boletim dos dados abertos.
+
+    **Outra origem, outro relogio.** Nao e a divulgacao que o collector le: vem
+    do pacote BWEB, publicado depois do pleito. `recebido_em` marca quando o
+    boletim CHEGOU a totalizacao, nao quando o resultado foi divulgado.
+
+    Existe para os testes que exigem distribuicao e nao sobrevivem ao
+    agregado: cauda do comparecimento, secao com mais voto que eleitor,
+    margem implausivel, concentracao geografica de uma anomalia. A divulgacao
+    para no municipio; o voto e contado e assinado na secao.
+    """
+
+    __tablename__ = "secao_resultados"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    eleicao: Mapped[int] = mapped_column(Integer)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer)
+
+    uf: Mapped[str] = mapped_column(String(2))
+    municipio: Mapped[str] = mapped_column(String(8))
+    municipio_nome: Mapped[str] = mapped_column(String(128))
+    zona: Mapped[int] = mapped_column(Integer)
+    secao: Mapped[int] = mapped_column(Integer)
+
+    aptos: Mapped[int] = mapped_column(Integer, default=0)
+    comparecimento: Mapped[int] = mapped_column(Integer, default=0)
+    votos_nominais: Mapped[int] = mapped_column(Integer, default=0)
+    brancos: Mapped[int] = mapped_column(Integer, default=0)
+    nulos: Mapped[int] = mapped_column(Integer, default=0)
+    por_candidato: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+    recebido_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "eleicao", "turno", "cargo", "uf", "municipio", "zona", "secao",
+            name="uq_secao_resultado",
+        ),
+        Index("ix_secao_recorte", "eleicao", "turno", "cargo", "uf"),
+    )
