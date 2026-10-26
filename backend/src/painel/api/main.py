@@ -218,6 +218,38 @@ async def analise_padrao(
     )
 
 
+@app.get(
+    "/analise/auditoria",
+    response_model=schemas.AuditoriaResposta,
+    tags=["analise"],
+)
+async def analise_auditoria(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    cargo: int | None = Query(default=None),
+    abrangencia: str = Query(default="br"),
+    eleicao_anterior: int | None = Query(default=None),
+) -> schemas.AuditoriaResposta:
+    """Relatorio de auditoria: contas que fecham e peso do que destoa.
+
+    **Nao e resultado oficial e nao conclui fraude.** Verifica identidades
+    contabeis do que o TSE publicou e mede quanto volume os lotes marcados
+    como desvio carregam, contra quanto volume seria preciso para mudar o
+    desfecho. A resposta carrega os proprios limites, que vao para a tela.
+
+    `eleicao_anterior` habilita as contas entre turnos. Sem ela, sai so a
+    parte que depende de um turno so.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.auditoria_do_resultado(
+        session,
+        eleicao or padrao_eleicao,
+        cargo or padrao_cargo,
+        abrangencia.lower(),
+        eleicao_anterior,
+    )
+
+
 @app.get("/oficial/stream", tags=["oficial"])
 async def stream(
     eleicao: int | None = Query(default=None),

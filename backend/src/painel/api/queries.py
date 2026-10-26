@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from painel.api import schemas
 from painel.analise import anomalias
+from painel.analise import auditoria as auditoria_mod
 from painel.analise import blocos as blocos_mod
 from painel.config import get_settings
 from painel.db.models import (
@@ -568,3 +569,176 @@ def resumo_paises(
             )
         )
     return saida
+
+
+#: O que a auditoria sobre agregados nao alcanca. Vai para a tela junto com o
+#: resultado, porque um relatorio que so mostra o que passou no teste convida
+#: a ler "passou" como "esta provado".
+LIMITES_DA_AUDITORIA = (
+    "Conta que fecha prova consistencia aritmetica do que foi publicado, nao "
+    "que os votos publicados correspondem ao que foi votado.",
+    "Esta analise usa totais agregados. Divergencia dentro de uma secao, "
+    "entre o boletim de urna e o totalizado, so aparece conferindo BU.",
+    "Lote que destoa tem causas comuns e inocentes: capital totalizando de "
+    "uma vez, exterior chegando concentrado, secoes de transmissao dificil "
+    "no fim da noite.",
+    "Deteccao estatistica nao distingue manipulacao de heterogeneidade real "
+    "do eleitorado. Ela localiza onde olhar, e nao conclui o que se achou.",
+)
+
+
+def auditoria_do_resultado(
+    session: Session,
+    eleicao: int,
+    cargo: int,
+    abrangencia: str = "br",
+    eleicao_anterior: int | None = None,
+) -> schemas.AuditoriaResposta:
+    """Relatorio de auditoria: contas que fecham e peso do que destoa.
+
+    `eleicao_anterior` habilita as contas entre turnos -- fluxo do eleitorado e
+    reconciliacao da bolsa. Sem ela o relatorio sai so com a parte que depende
+    de um turno so, em vez de inventar um turno anterior que nao existe.
+    """
+    atual = resultado_abrangencia(session, eleicao, cargo, abrangencia)
+    agora = datetime.now(timezone.utc)
+    vazio = schemas.AuditoriaResposta(
+        eleicao=eleicao, cargo=cargo, abrangencia=abrangencia,
+        versao=auditoria_mod.VERSAO, gerado_em=agora,
+        limites=list(LIMITES_DA_AUDITORIA),
+    )
+    if atual is None or not atual.candidatos:
+        return vazio
+
+    ordenados = sorted(atual.candidatos, key=lambda c: -c.votos)
+    if len(ordenados) < 2 or ordenados[0].votos <= 0:
+        return vazio
+    lider, segundo = ordenados[0], ordenados[1]
+    margem = lider.votos - segundo.votos
+    validos = atual.votos.validos
+
+    contas: list[schemas.ContaFechada] = []
+    reparticao: dict[str, Decimal] = {}
+
+    if eleicao_anterior is not None:
+        antes = resultado_abrangencia(
+            session, eleicao_anterior, cargo, abrangencia
+        )
+        if antes is not None and antes.candidatos:
+            a = antes.model_dump()
+            b = atual.model_dump()
+            fluxo = auditoria_mod.fluxo_do_eleitorado(a, b)
+            contas.append(
+                schemas.ContaFechada(
+                    nome="Origem dos votos válidos novos",
+                    descricao=(
+                        "Quem deixou de se abster, de votar em branco ou de "
+                        "anular tem de reaparecer como voto válido."
+                    ),
+                    parcelas={
+                        "queda da abstenção": fluxo.queda_abstencao,
+                        "queda dos brancos": fluxo.queda_brancos,
+                        "queda dos nulos": fluxo.queda_nulos,
+                    },
+                    esperado=fluxo.aumento_validos,
+                    obtido=fluxo.soma_das_origens,
+                    residuo=fluxo.residuo,
+                    fecha=fluxo.fecha,
+                )
+            )
+            rec = auditoria_mod.reconciliacao(a, b)
+            contas.append(
+                schemas.ContaFechada(
+                    nome="Votos em disputa no 2º turno",
+                    descricao=(
+                        "Os votos dos eliminados mais os válidos novos são "
+                        "tudo o que os finalistas tinham a ganhar."
+                    ),
+                    parcelas={
+                        "votos dos eliminados": rec.votos_eliminados,
+                        "válidos novos": rec.validos_novos,
+                    },
+                    esperado=rec.bolsa,
+                    obtido=sum(rec.ganhos.values()),
+                    residuo=rec.residuo,
+                    fecha=rec.fecha,
+                )
+            )
+            reparticao = {
+                n: Decimal(str(round(v, 2))) for n, v in rec.reparticao().items()
+            }
+
+    padrao = analise_de_padrao(session, eleicao, cargo, abrangencia)
+    marcados = {
+        e.snapshot_id for e in padrao.eventos if e.classe == "DESVIO_ESTATISTICO"
+    }
+    serie = [
+        blocos_mod.Bloco(
+            snapshot_id=b.snapshot_id, inicio=b.inicio, fim=b.fim,
+            duracao_s=b.duracao_s, secoes=b.secoes, votos=b.votos,
+            por_candidato=b.por_candidato,
+        )
+        for b in padrao.blocos
+    ]
+    alav = auditoria_mod.alavancagem(
+        serie, marcados,
+        margem=margem, validos=validos,
+        secoes_totais=atual.secoes.totais,
+        finalistas=(lider.numero, segundo.numero),
+    )
+
+    anular = alav.cenario_anular(lider.numero, segundo.numero)
+    inverter = alav.cenario_inverter(lider.numero, segundo.numero)
+    cenarios = [
+        schemas.CenarioDeEstresse(
+            nome="Descartar todo lote marcado",
+            descricao=(
+                "Como se cada lote que destoou fosse anulado por inteiro."
+            ),
+            margem_restante=anular,
+            muda_o_vencedor=anular <= 0,
+        ),
+        schemas.CenarioDeEstresse(
+            nome="Dar todo voto marcado ao segundo",
+            descricao=(
+                "Pior caso imaginável, não um cenário plausível: supõe que "
+                "cada voto dentro de um lote que destoou pertencia ao outro."
+            ),
+            margem_restante=inverter,
+            muda_o_vencedor=inverter <= 0,
+        ),
+    ]
+
+    return schemas.AuditoriaResposta(
+        eleicao=eleicao,
+        cargo=cargo,
+        abrangencia=abrangencia,
+        versao=auditoria_mod.VERSAO,
+        gerado_em=agora,
+        lider_numero=lider.numero,
+        lider_nome=lider.nome,
+        segundo_numero=segundo.numero,
+        segundo_nome=segundo.nome,
+        margem_votos=margem,
+        margem_pontos=(
+            Decimal(str(round(margem * 100 / validos, 2))) if validos else Decimal(0)
+        ),
+        votos_validos=validos,
+        pct_apurado=atual.secoes.percentual,
+        contas=contas,
+        reparticao=reparticao,
+        lotes_marcados=alav.lotes_marcados,
+        lotes_totais=alav.lotes_totais,
+        secoes_marcadas=alav.secoes_marcadas,
+        votos_marcados=alav.votos_marcados,
+        pct_votos_marcados=(
+            Decimal(str(round(alav.votos_marcados * 100 / validos, 4)))
+            if validos else Decimal(0)
+        ),
+        votos_para_empatar=alav.votos_para_empatar,
+        fator_de_alavancagem=Decimal(str(round(alav.fator, 4))),
+        achado_material=alav.material,
+        cenarios=cenarios,
+        eventos_por_classe=dict(padrao.resumo.get("por_classe") or {}),
+        limites=list(LIMITES_DA_AUDITORIA),
+    )

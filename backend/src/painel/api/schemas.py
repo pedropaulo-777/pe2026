@@ -230,6 +230,76 @@ class AnaliseResposta(_Base):
     resumo: dict
 
 
+class ContaFechada(_Base):
+    """Uma identidade contabil e o seu residuo.
+
+    `residuo` zero significa que a aritmetica publicada e internamente
+    consistente. Nao significa que os votos correspondem a vontade de quem
+    votou -- isso nenhuma conta sobre agregados pode dizer, e o painel nao
+    deixa a conclusao escorregar de uma coisa para a outra.
+    """
+
+    nome: str
+    descricao: str
+    parcelas: dict[str, int]
+    esperado: int
+    obtido: int
+    residuo: int
+    fecha: bool
+
+
+class CenarioDeEstresse(_Base):
+    """Um "e se" aplicado ao resultado, com a margem que sobraria."""
+
+    nome: str
+    descricao: str
+    margem_restante: int
+    muda_o_vencedor: bool
+
+
+class AuditoriaResposta(_Base):
+    """Resposta de `/analise/auditoria`.
+
+    **Nao e resultado oficial e nao conclui fraude.** Mede consistencia
+    aritmetica e peso: quanto volume o que destoa carrega, contra quanto
+    volume seria preciso para mudar o desfecho.
+    """
+
+    origem: str = "analise"
+    eleicao: int
+    cargo: int
+    abrangencia: str
+    versao: str
+    gerado_em: datetime
+    #: Numero e nome dos dois finalistas, lider primeiro.
+    lider_numero: str | None = None
+    lider_nome: str | None = None
+    segundo_numero: str | None = None
+    segundo_nome: str | None = None
+    margem_votos: int = 0
+    margem_pontos: Decimal = Decimal(0)
+    votos_validos: int = 0
+    pct_apurado: Decimal = Decimal(0)
+    #: As identidades contabeis verificadas.
+    contas: list[ContaFechada] = []
+    #: Fatia da bolsa do 2o turno que coube a cada finalista.
+    reparticao: dict[str, Decimal] = {}
+    #: Peso dos lotes marcados como desvio.
+    lotes_marcados: int = 0
+    lotes_totais: int = 0
+    secoes_marcadas: int = 0
+    votos_marcados: int = 0
+    pct_votos_marcados: Decimal = Decimal(0)
+    votos_para_empatar: int = 0
+    fator_de_alavancagem: Decimal = Decimal(0)
+    achado_material: bool = False
+    cenarios: list[CenarioDeEstresse] = []
+    #: Contagem de eventos por classe, como em `/analise/padrao`.
+    eventos_por_classe: dict[str, int] = {}
+    #: O que esta analise NAO consegue responder. Vai para a tela.
+    limites: list[str] = []
+
+
 class ResumoPais(_Base):
     """Uma cidade do exterior. Recorte da abrangência `zz` do TSE."""
 
