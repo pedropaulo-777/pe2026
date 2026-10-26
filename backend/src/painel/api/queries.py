@@ -15,12 +15,14 @@ from painel.api import schemas
 from painel.analise import anomalias
 from painel.analise import auditoria as auditoria_mod
 from painel.analise import blocos as blocos_mod
+from painel.analise import forense
 from painel.config import get_settings
 from painel.db.models import (
     PaisResultado,
     CandidateResult,
     NationalResult,
     PollLog,
+    SecaoResultado,
     Snapshot,
     StateResult,
 )
@@ -742,3 +744,211 @@ def auditoria_do_resultado(
         eventos_por_classe=dict(padrao.resumo.get("por_classe") or {}),
         limites=list(LIMITES_DA_AUDITORIA),
     )
+
+
+def _secoes_da_uf(session: Session, eleicao: int, turno: int, cargo: int, uf: str):
+    """Carrega as secoes de uma UF como objetos do modulo forense.
+
+    **Uma UF por vez, de proposito.** A maior, Sao Paulo, tem ~90 mil secoes e
+    cabe em memoria; as 500 mil do pais, na VM de 1 GB, nao. Rodar por UF
+    tambem e metodologicamente melhor para a correlacao comparecimento x voto:
+    dentro de um estado a heterogeneidade regional que confunde o teste e bem
+    menor do que entre Roraima e Sao Paulo.
+    """
+    linhas = session.execute(
+        select(SecaoResultado).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.uf == uf,
+        )
+    ).scalars()
+    return [
+        forense.Secao(
+            uf=l.uf, municipio=l.municipio, zona=l.zona, secao=l.secao,
+            aptos=l.aptos, comparecimento=l.comparecimento,
+            votos_nominais=l.votos_nominais, brancos=l.brancos, nulos=l.nulos,
+            por_candidato={k: int(v) for k, v in (l.por_candidato or {}).items()},
+        )
+        for l in linhas
+    ]
+
+
+def forense_do_pleito(
+    session: Session, eleicao: int, turno: int, cargo: int, numero: str | None = None
+) -> dict:
+    """Bateria forense sobre os dados de secao, UF a UF.
+
+    Devolve dicionario cru; a formatacao para a tela fica na camada de API.
+    `numero` e o candidato de referencia dos testes que dependem de um; sem
+    ele, usa o mais votado no conjunto.
+    """
+    ufs = [
+        u for (u,) in session.execute(
+            select(SecaoResultado.uf)
+            .where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+            )
+            .distinct()
+            .order_by(SecaoResultado.uf)
+        )
+    ]
+    if not ufs:
+        return {"versao": forense.VERSAO, "secoes": 0, "ufs": [], "testes": []}
+
+    if numero is None:
+        total: dict[str, int] = {}
+        for uf in ufs:
+            for s in _secoes_da_uf(session, eleicao, turno, cargo, uf):
+                for n, v in s.por_candidato.items():
+                    total[n] = total.get(n, 0) + v
+        numero = max(total, key=total.get) if total else "0"
+
+    passos = 20
+    grade = [[0] * passos for _ in range(passos)]
+    canto = total_secoes = usadas = 0
+    impossiveis: list = []
+    digitos: list[int] = []
+    por_uf: list[dict] = []
+
+    for uf in ufs:
+        secoes = _secoes_da_uf(session, eleicao, turno, cargo, uf)
+        total_secoes += len(secoes)
+        impossiveis.extend(forense.impossibilidades(secoes))
+        # Amostra do ultimo digito: a contagem do candidato de referencia em
+        # cada secao. Limitada por UF para o vetor nacional nao crescer sem
+        # necessidade -- o teste satura muito antes de 500 mil observacoes.
+        digitos.extend(
+            s.por_candidato.get(numero, 0) for s in secoes if s.votos_nominais > 0
+        )
+        d = forense.impressao_digital(secoes, numero, passos=passos)
+        for i in range(passos):
+            for j in range(passos):
+                grade[i][j] += d["grade"][i][j]
+        canto += d["canto"]
+        usadas += d["secoes"]
+        c = forense.correlacao_comparecimento(secoes, numero)
+        por_uf.append(
+            {
+                "uf": uf,
+                "secoes": len(secoes),
+                "correlacao": c.valor,
+                "classe": c.classe,
+                "pct_canto": d["pct_canto"],
+            }
+        )
+
+    testes = [
+        forense.ultimo_digito(digitos),
+        forense.numeros_redondos(digitos),
+    ]
+    piores = sorted(por_uf, key=lambda x: -abs(x["correlacao"]))[:5]
+    return {
+        "versao": forense.VERSAO,
+        "candidato": numero,
+        "secoes": total_secoes,
+        "ufs": por_uf,
+        "piores_correlacoes": piores,
+        "impossibilidades": [
+            {
+                "uf": i.uf, "municipio": i.municipio, "zona": i.zona,
+                "secao": i.secao, "tipo": i.tipo, "detalhe": i.detalhe,
+            }
+            for i in impossiveis[:50]
+        ],
+        "impossibilidades_total": len(impossiveis),
+        "impressao_digital": {
+            "passos": passos, "grade": grade, "secoes": usadas,
+            "canto": canto,
+            "pct_canto": round(canto * 100 / usadas, 4) if usadas else 0.0,
+            "candidato": numero,
+        },
+        "testes": [
+            {
+                "nome": t.nome, "valor": t.valor, "esperado": t.esperado,
+                "leitura": t.leitura, "classe": t.classe, "detalhes": t.detalhes,
+            }
+            for t in testes
+        ],
+    }
+
+
+def conferir_boletins(
+    session: Session, eleicao: int, turno: int, cargo: int
+) -> dict:
+    """Soma os boletins por secao e confronta com o que a divulgacao publicou.
+
+    **E o teste central desta camada**, e o unico que compara duas origens
+    diferentes em vez de verificar uma origem contra ela mesma. A divulgacao
+    vem de `resultados.tse.jus.br`, durante a noite; o boletim vem do pacote
+    de dados abertos, publicado depois. Sao dois produtos do mesmo tribunal,
+    gerados por caminhos distintos.
+
+    Divergencia aqui e achado forte: significa que os dois produtos do TSE nao
+    contam a mesma coisa. Convergencia e necessaria, e **nao suficiente** --
+    se a adulteracao estivesse antes dos dois, ambos repetiriam o mesmo erro.
+    Quem responde isso e o boletim assinado conferido na secao, em papel.
+    """
+    linha = session.execute(
+        select(
+            func.count().label("secoes"),
+            func.sum(SecaoResultado.aptos).label("aptos"),
+            func.sum(SecaoResultado.comparecimento).label("comparecimento"),
+            func.sum(SecaoResultado.votos_nominais).label("nominais"),
+            func.sum(SecaoResultado.brancos).label("brancos"),
+            func.sum(SecaoResultado.nulos).label("nulos"),
+        ).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+        )
+    ).first()
+    if linha is None or not linha.secoes:
+        return {"disponivel": False}
+
+    por_candidato: dict[str, int] = {}
+    for (votos,) in session.execute(
+        select(SecaoResultado.por_candidato).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+        )
+    ):
+        for n, v in (votos or {}).items():
+            por_candidato[n] = por_candidato.get(n, 0) + int(v)
+
+    divulgado = resultado_abrangencia(session, eleicao, cargo, "br")
+    comparacao: list[dict] = []
+    if divulgado is not None:
+        oficiais = {c.numero: c.votos for c in divulgado.candidatos}
+        pares = [
+            ("seções", int(linha.secoes), divulgado.secoes.totalizadas),
+            ("aptos", int(linha.aptos or 0), divulgado.eleitorado.aptos),
+            ("comparecimento", int(linha.comparecimento or 0),
+             divulgado.eleitorado.comparecimento),
+            ("votos válidos", int(linha.nominais or 0), divulgado.votos.validos),
+            ("brancos", int(linha.brancos or 0), divulgado.votos.brancos),
+            ("nulos", int(linha.nulos or 0), divulgado.votos.nulos),
+        ]
+        for numero, votos in sorted(
+            por_candidato.items(), key=lambda kv: -kv[1]
+        )[:2]:
+            pares.append((f"candidato {numero}", votos, oficiais.get(numero, 0)))
+        for nome, boletim, publicado in pares:
+            comparacao.append(
+                {
+                    "campo": nome,
+                    "boletim": boletim,
+                    "divulgacao": publicado,
+                    "diferenca": boletim - publicado,
+                    "confere": boletim == publicado,
+                }
+            )
+    return {
+        "disponivel": True,
+        "secoes": int(linha.secoes),
+        "comparacao": comparacao,
+        "tudo_confere": bool(comparacao) and all(c["confere"] for c in comparacao),
+    }

@@ -250,6 +250,47 @@ async def analise_auditoria(
     )
 
 
+@app.get("/analise/forense", tags=["analise"])
+async def analise_forense(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=1),
+    cargo: int | None = Query(default=None),
+    numero: str | None = Query(default=None),
+) -> dict:
+    """Bateria forense sobre os dados de secao dos boletins.
+
+    **Nao e resultado oficial e nao conclui fraude.** Implementa testes
+    consagrados na literatura de *election forensics* -- impressao digital de
+    Klimek, correlacao comparecimento x voto, ultimo digito de Beber e Scacco,
+    numeros redondos -- mais as checagens aritmeticas por secao.
+
+    Exige que os boletins tenham sido carregados (`tools/bu_secoes.py`).
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.forense_do_pleito(
+        session, eleicao or padrao_eleicao, turno, cargo or padrao_cargo, numero
+    )
+
+
+@app.get("/analise/boletins", tags=["analise"])
+async def analise_boletins(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=1),
+    cargo: int | None = Query(default=None),
+) -> dict:
+    """Soma dos boletins por secao contra o que a divulgacao publicou.
+
+    Compara duas origens distintas do mesmo tribunal. Divergencia e achado
+    forte; convergencia e necessaria e nao suficiente.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.conferir_boletins(
+        session, eleicao or padrao_eleicao, turno, cargo or padrao_cargo
+    )
+
+
 @app.get("/oficial/stream", tags=["oficial"])
 async def stream(
     eleicao: int | None = Query(default=None),
