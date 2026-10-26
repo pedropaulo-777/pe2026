@@ -7,13 +7,62 @@ import { criarApi, type Ambiente, type ResumoMunicipio } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 
+type Feicao = {
+  type: "Feature";
+  properties: { codarea: string };
+  geometry: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: number[][][] | number[][][][];
+  };
+};
+
+/**
+ * Traça a feição no contexto, deixando o caminho pronto para `fill` ou
+ * `isPointInPath`.
+ *
+ * Usada pelos dois — desenho e detecção do mouse — de propósito: se o traçado
+ * do teste de acerto divergisse do traçado pintado, a dica apontaria um
+ * município e a cor mostraria outro, e o erro seria invisível até alguém
+ * conferir à mão.
+ *
+ * `Polygon` e `MultiPolygon` diferem só em um nível de aninhamento. O primeiro
+ * anel de cada polígono é o contorno; os seguintes são buracos, e a regra
+ * `nonzero` do canvas já os vaza sozinha desde que cada anel seja fechado.
+ */
+function tracar(
+  ctx: CanvasRenderingContext2D,
+  f: Feicao,
+  projetar: (p: [number, number]) => [number, number] | null,
+): void {
+  const poligonos =
+    f.geometry.type === "Polygon"
+      ? [f.geometry.coordinates as number[][][]]
+      : (f.geometry.coordinates as number[][][][]);
+
+  ctx.beginPath();
+  for (const poligono of poligonos) {
+    for (const anel of poligono) {
+      let iniciado = false;
+      for (const ponto of anel) {
+        const p = projetar(ponto as [number, number]);
+        // Ponto fora do domínio da projeção volta nulo. Pular em vez de
+        // interromper: um vértice perdido deforma o contorno de um município,
+        // e abortar o anel apagaria o município inteiro.
+        if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+        if (iniciado) ctx.lineTo(p[0], p[1]);
+        else {
+          ctx.moveTo(p[0], p[1]);
+          iniciado = true;
+        }
+      }
+      if (iniciado) ctx.closePath();
+    }
+  }
+}
+
 type Malha = {
   type: "FeatureCollection";
-  features: {
-    type: "Feature";
-    properties: { codarea: string };
-    geometry: d3.GeoPermissibleObjects;
-  }[];
+  features: Feicao[];
 };
 
 /**
@@ -112,12 +161,29 @@ export function MapaCidades({
     [dados],
   );
 
-  /** Projeção e caminhos: calculados uma vez por tamanho, nunca por dado. */
+  /**
+   * Projeção e caminhos: calculados uma vez por tamanho, nunca por dado.
+   *
+   * ## Por que o traçado é explícito, e não `d3.geoPath().context()`
+   *
+   * A primeira versão usava `d3.geoPath` escrevendo direto no contexto do
+   * canvas, que é a forma idiomática. Verificado no navegador, o resultado era
+   * um retângulo chapado: todos os 5.570 polígonos saíam cobrindo a tela
+   * inteira. O mesmo conjunto, traçado à mão com `moveTo`/`lineTo` e a mesma
+   * projeção, desenha corretamente — cantos transparentes, Brasil no meio.
+   *
+   * Em vez de contornar por tentativa, o caminho passou a ser escrito aqui.
+   * Para 5.570 polígonos isso também é melhor por si: nada de reamostragem
+   * adaptativa nem de recorte esférico no meio do laço de desenho, e o que vai
+   * ao canvas é exatamente o que está nas coordenadas.
+   *
+   * `d3.geoMercator` continua sendo quem projeta ponto a ponto — é a parte
+   * dele que está em jogo aqui, e ela funciona.
+   */
   const geometria = useMemo(() => {
     if (!malha || dim.w <= 0 || dim.h <= 0) return null;
-    const projecao = d3.geoMercator().fitSize([dim.w, dim.h], malha as never);
-    const gerar = d3.geoPath(projecao);
-    return { gerar, features: malha.features };
+    const projetar = d3.geoMercator().fitSize([dim.w, dim.h], malha as never);
+    return { projetar, features: malha.features };
   }, [malha, dim.w, dim.h]);
 
   useEffect(() => {
@@ -131,11 +197,9 @@ export function MapaCidades({
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
     ctx.clearRect(0, 0, dim.w, dim.h);
 
-    const caminho = geometria.gerar.context(ctx as never);
     for (const f of geometria.features) {
       const d = porIbge.get(f.properties.codarea);
-      ctx.beginPath();
-      caminho(f as never);
+      tracar(ctx, f, geometria.projetar);
       if (!d?.lider_numero) {
         // Literal, e não `var(--trilho)`: canvas não resolve custom property
         // de CSS, e um valor inválido é descartado em silêncio — o polígono
@@ -153,7 +217,6 @@ export function MapaCidades({
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    geometria.gerar.context(null);
   }, [geometria, porIbge, dim]);
 
   /** Hit-testing exato: refaz o caminho e pergunta se o ponto caiu dentro. */
@@ -165,19 +228,15 @@ export function MapaCidades({
     const y = e.clientY - r.top;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const caminho = geometria.gerar.context(ctx as never);
     // De trás para a frente: os últimos desenhados são os que estão por cima.
     for (let i = geometria.features.length - 1; i >= 0; i--) {
       const f = geometria.features[i];
-      ctx.beginPath();
-      caminho(f as never);
+      tracar(ctx, f, geometria.projetar);
       if (ctx.isPointInPath(x, y)) {
-        geometria.gerar.context(null);
         setSob(porIbge.get(f.properties.codarea) ?? null);
         return;
       }
     }
-    geometria.gerar.context(null);
     setSob(null);
   };
 
