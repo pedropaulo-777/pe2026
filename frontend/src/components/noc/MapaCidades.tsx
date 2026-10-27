@@ -1,6 +1,5 @@
 "use client";
 
-import * as d3 from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { criarApi, type Ambiente, type ResumoMunicipio } from "@/lib/api";
@@ -15,6 +14,32 @@ type Feicao = {
     coordinates: number[][][] | number[][][][];
   };
 };
+
+/** Mercator esférico, em radianos. Mesma fórmula do `d3.geoMercator`. */
+function mercator([lon, lat]: [number, number]): [number, number] {
+  const f = (lat * Math.PI) / 180;
+  return [(lon * Math.PI) / 180, Math.log(Math.tan(Math.PI / 4 + f / 2))];
+}
+
+/** Retângulo envolvente da malha, já em Mercator. Caro, e feito uma vez só. */
+function envolvente(features: Feicao[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const varrer = (c: unknown): void => {
+    const a = c as number[];
+    if (typeof a[0] === "number") {
+      const [x, y] = mercator([a[0], a[1]]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      return;
+    }
+    for (const sub of c as unknown[]) varrer(sub);
+  };
+  for (const f of features) varrer(f.geometry.coordinates);
+  return { x0, y0, x1, y1 };
+}
 
 /**
  * Traça a feição no contexto, deixando o caminho pronto para `fill` ou
@@ -162,29 +187,55 @@ export function MapaCidades({
   );
 
   /**
-   * Projeção e caminhos: calculados uma vez por tamanho, nunca por dado.
+   * Retângulo envolvente da malha, em Mercator. Só depende da malha.
    *
-   * ## Por que o traçado é explícito, e não `d3.geoPath().context()`
+   * Separado do ajuste ao tamanho de propósito: varrer as coordenadas dos
+   * 5.570 municípios custa alguns milhões de pontos, e isso não pode repetir
+   * a cada vez que a janela muda de largura.
+   */
+  const caixa = useMemo(
+    () => (malha ? envolvente(malha.features) : null),
+    [malha],
+  );
+
+  /**
+   * Projeção ajustada ao tamanho atual.
    *
-   * A primeira versão usava `d3.geoPath` escrevendo direto no contexto do
-   * canvas, que é a forma idiomática. Verificado no navegador, o resultado era
-   * um retângulo chapado: todos os 5.570 polígonos saíam cobrindo a tela
-   * inteira. O mesmo conjunto, traçado à mão com `moveTo`/`lineTo` e a mesma
-   * projeção, desenha corretamente — cantos transparentes, Brasil no meio.
+   * ## Por que a projeção é própria, e não `d3.geoMercator().fitSize()`
    *
-   * Em vez de contornar por tentativa, o caminho passou a ser escrito aqui.
-   * Para 5.570 polígonos isso também é melhor por si: nada de reamostragem
-   * adaptativa nem de recorte esférico no meio do laço de desenho, e o que vai
-   * ao canvas é exatamente o que está nas coordenadas.
+   * Duas falhas medidas no navegador, e a mesma raiz. Primeiro, `d3.geoPath`
+   * escrevendo no contexto do canvas pintava todos os 5.570 polígonos como um
+   * retângulo chapado. Depois, trocado o traçado por `moveTo`/`lineTo`, o
+   * `fitSize` passou a desenhar o Brasil em 32×34 pixels dentro de um canvas
+   * de 384×311 — escala do **mundo inteiro**, não do objeto: 2π de largura em
+   * Mercator contra 0,726 do Brasil, e 384/2π dá exatamente esses 32 px.
    *
-   * `d3.geoMercator` continua sendo quem projeta ponto a ponto — é a parte
-   * dele que está em jogo aqui, e ela funciona.
+   * Os dois sintomas são o mesmo defeito: neste bundle o `geoPath` não
+   * percorre estas feições, então não desenha nada de útil e o `bounds()` que
+   * o `fitSize` usa cai no recorte do mundo.
+   *
+   * A fórmula do Mercator tem quatro linhas e o ajuste outras quatro. Foram
+   * verificadas no navegador contra a malha real antes de entrar aqui, e
+   * tiram do caminho uma dependência que já falhou duas vezes no mesmo lugar.
    */
   const geometria = useMemo(() => {
-    if (!malha || dim.w <= 0 || dim.h <= 0) return null;
-    const projetar = d3.geoMercator().fitSize([dim.w, dim.h], malha as never);
+    if (!malha || !caixa || dim.w <= 0 || dim.h <= 0) return null;
+    const largura = caixa.x1 - caixa.x0;
+    const altura = caixa.y1 - caixa.y0;
+    if (!(largura > 0) || !(altura > 0)) return null;
+
+    const k = Math.min(dim.w / largura, dim.h / altura);
+    const dx = (dim.w - largura * k) / 2;
+    const dy = (dim.h - altura * k) / 2;
+
+    const projetar = (p: [number, number]): [number, number] | null => {
+      const [mx, my] = mercator(p);
+      if (!Number.isFinite(mx) || !Number.isFinite(my)) return null;
+      // O eixo y do Mercator cresce para o norte e o do canvas para baixo.
+      return [dx + (mx - caixa.x0) * k, dy + (caixa.y1 - my) * k];
+    };
     return { projetar, features: malha.features };
-  }, [malha, dim.w, dim.h]);
+  }, [malha, caixa, dim.w, dim.h]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
