@@ -296,6 +296,31 @@ async def analise_forense(
     )
 
 
+@app.get("/analise/pareado", tags=["analise"])
+async def analise_pareada(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    eleicao_anterior: int = Query(...),
+    cargo: int | None = Query(default=None),
+) -> dict:
+    """Bateria pareada entre dois turnos, municipio a municipio.
+
+    **Nao e resultado oficial e nao conclui fraude.** Cada municipio e
+    comparado consigo mesmo, o que cancela a heterogeneidade regional que
+    afoga o sinal quando se roda sobre um turno so.
+
+    Exige a coleta municipal dos DOIS pleitos
+    (`tools/coletor_municipios.py`).
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.auditoria_pareada(
+        session,
+        cargo or padrao_cargo,
+        eleicao or padrao_eleicao,
+        eleicao_anterior,
+    )
+
+
 @app.get("/analise/boletins", tags=["analise"])
 async def analise_boletins(
     session: Session = Depends(get_session),

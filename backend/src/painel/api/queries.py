@@ -5,6 +5,8 @@ Nenhuma funcao aqui interpreta ou classifica: devolve o que esta gravado.
 """
 from __future__ import annotations
 
+import math
+
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -16,6 +18,7 @@ from painel.analise import anomalias
 from painel.analise import auditoria as auditoria_mod
 from painel.analise import blocos as blocos_mod
 from painel.analise import forense
+from painel.analise import pareado
 from painel.config import get_settings
 from painel.db.models import (
     MunicipioResultado,
@@ -1001,3 +1004,146 @@ def resumo_municipios(
             )
         )
     return saida
+
+
+def _unidades_pareadas(session: Session, cargo: int, a: int, b: int):
+    """Municipios presentes nos DOIS pleitos, prontos para o pareado."""
+    linhas = session.execute(
+        select(MunicipioResultado).where(
+            MunicipioResultado.cargo == cargo,
+            MunicipioResultado.eleicao.in_([a, b]),
+        )
+    ).scalars()
+
+    por_chave: dict[tuple[str, str], dict[int, MunicipioResultado]] = {}
+    for l in linhas:
+        por_chave.setdefault((l.uf, l.codigo), {})[l.eleicao] = l
+
+    # Finalistas: os dois mais votados do pleito recente, no agregado.
+    total: dict[str, int] = {}
+    for t in por_chave.values():
+        atual = t.get(b)
+        if atual is None:
+            continue
+        for n, v in (atual.por_candidato or {}).items():
+            total[n] = total.get(n, 0) + int(v)
+    finalistas = tuple(
+        sorted(total, key=lambda n: -total[n])[:2]
+    )
+    if len(finalistas) < 2:
+        return [], ()
+
+    unidades = []
+    for (uf, codigo), t in por_chave.items():
+        if a not in t or b not in t:
+            continue
+        p, q = t[a], t[b]
+        unidades.append(
+            pareado.Unidade(
+                uf=uf, codigo=codigo, nome=q.nome,
+                aptos_1=p.eleitorado, aptos_2=q.eleitorado,
+                comparecimento_1=p.comparecimento,
+                comparecimento_2=q.comparecimento,
+                validos_1=p.votos_validos, validos_2=q.votos_validos,
+                finalistas_1={
+                    n: int((p.por_candidato or {}).get(n, 0)) for n in finalistas
+                },
+                finalistas_2={
+                    n: int((q.por_candidato or {}).get(n, 0)) for n in finalistas
+                },
+            )
+        )
+    return unidades, finalistas
+
+
+def auditoria_pareada(
+    session: Session, cargo: int, eleicao: int, eleicao_anterior: int
+) -> dict:
+    """Bateria pareada entre dois turnos, pronta para a tela.
+
+    Cada municipio comparado consigo mesmo. Ver `painel.analise.pareado` para
+    por que isto e mais sensivel que a bateria de um turno so.
+    """
+    unidades, finalistas = _unidades_pareadas(
+        session, cargo, eleicao_anterior, eleicao
+    )
+    if not unidades:
+        return {"disponivel": False, "versao": pareado.VERSAO}
+
+    alvo = finalistas[0]
+    uteis = [u for u in unidades if u.utilizavel]
+    eleitorado = pareado.divergencia_de_eleitorado(unidades)
+    deslocamentos = pareado.deslocamento(unidades, alvo, por_uf=True)
+    r, n = pareado.correlacao_pareada(unidades, alvo)
+    peso = pareado.peso_dos_achados(uteis, deslocamentos, alvo)
+
+    # Nuvem para o grafico. Uma linha por municipio: variacao de
+    # comparecimento, deslocamento do voto e peso -- o raio do ponto sai do
+    # peso, para que capital e vilarejo nao pesem igual aos olhos.
+    nuvem = [
+        {
+            "uf": u.uf,
+            "nome": u.nome,
+            "dc": round(u.delta_comparecimento() * 100, 3),
+            "dv": round(u.delta_fatia(alvo) * 100, 3),
+            "v": u.validos_2,
+        }
+        for u in uteis
+    ]
+
+    # Histograma do deslocamento, em faixas de meio ponto.
+    passo = 0.5
+    bins: dict[int, int] = {}
+    for u in uteis:
+        d = u.delta_fatia(alvo) * 100
+        bins[int(math.floor(d / passo))] = bins.get(int(math.floor(d / passo)), 0) + 1
+    histograma = [
+        {"inicio": round(k * passo, 2), "fim": round((k + 1) * passo, 2), "n": v}
+        for k, v in sorted(bins.items())
+    ]
+
+    ordenados = sorted([u.delta_fatia(alvo) * 100 for u in uteis])
+    def _q(p: float) -> float:
+        if not ordenados:
+            return 0.0
+        i = min(len(ordenados) - 1, max(0, int(p * (len(ordenados) - 1))))
+        return round(ordenados[i], 2)
+
+    return {
+        "disponivel": True,
+        "versao": pareado.VERSAO,
+        "alvo": alvo,
+        "finalistas": list(finalistas),
+        "municipios": len(unidades),
+        "utilizaveis": len(uteis),
+        "eleitorado_divergente": len(eleitorado),
+        "achados_eleitorado": [
+            {
+                "uf": a.uf, "nome": a.nome, "classe": a.classe,
+                "explicacao": a.explicacao,
+            }
+            for a in sorted(eleitorado, key=lambda x: -x.score)[:20]
+        ],
+        "correlacao": round(r, 4),
+        "correlacao_n": n,
+        "deslocamentos": len(deslocamentos),
+        "achados": [
+            {
+                "uf": a.uf, "nome": a.nome, "classe": a.classe,
+                "score": round(a.score, 2),
+                "delta": a.parametros.get("delta_pontos", 0),
+                "validos": a.parametros.get("validos_2", 0),
+                "explicacao": a.explicacao,
+            }
+            for a in sorted(deslocamentos, key=lambda x: -x.score)[:25]
+        ],
+        "peso": peso,
+        "nuvem": nuvem,
+        "histograma": histograma,
+        "quantis": {
+            "p5": _q(0.05), "p25": _q(0.25), "mediana": _q(0.5),
+            "p75": _q(0.75), "p95": _q(0.95),
+            "min": round(ordenados[0], 2) if ordenados else 0.0,
+            "max": round(ordenados[-1], 2) if ordenados else 0.0,
+        },
+    }
