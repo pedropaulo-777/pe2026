@@ -306,6 +306,16 @@ export function criarApi(amb: Ambiente) {
         montar(amb, "/oficial/municipios", `turno=${turno}`),
       ),
     /**
+     * Bateria pareada entre dois turnos, município a município.
+     *
+     * `anterior` é obrigatório: o pareamento não existe sem os dois lados, e
+     * um padrão aqui esconderia a ausência em vez de dizê-la.
+     */
+    pareado: (eleicao: number, anterior: number) =>
+      buscar<PareadoResposta>(
+        `${amb.base}/analise/pareado?eleicao=${eleicao}&eleicao_anterior=${anterior}`,
+      ),
+    /**
      * Bateria forense sobre dados de seção.
      *
      * `turno` é explícito porque os boletins vêm do pacote de dados abertos,
@@ -335,6 +345,64 @@ export type ResumoMunicipio = {
   /** Margem do líder sobre o segundo, em pontos. Modula a intensidade da cor. */
   margem_pontos: string;
   por_candidato: Record<string, number>;
+};
+
+export type PontoNuvem = {
+  uf: string;
+  nome: string;
+  /** Variação do comparecimento entre turnos, em pontos. */
+  dc: number;
+  /** Deslocamento do voto entre os dois finalistas, em pontos. */
+  dv: number;
+  /** Votos válidos no turno recente. Define a área da bolha. */
+  v: number;
+};
+
+export type PareadoResposta = {
+  disponivel: boolean;
+  versao: string;
+  alvo?: string;
+  finalistas?: string[];
+  municipios?: number;
+  utilizaveis?: number;
+  eleitorado_divergente?: number;
+  achados_eleitorado?: {
+    uf: string;
+    nome: string;
+    classe: string;
+    explicacao: string;
+  }[];
+  correlacao?: number;
+  correlacao_n?: number;
+  deslocamentos?: number;
+  achados?: {
+    uf: string;
+    nome: string;
+    classe: string;
+    score: number;
+    delta: number;
+    validos: number;
+    explicacao: string;
+  }[];
+  peso?: {
+    municipios_marcados: number;
+    municipios_totais: number;
+    votos_marcados: number;
+    votos_totais: number;
+    pct_votos: number;
+    excedente_do_candidato: number;
+  };
+  nuvem?: PontoNuvem[];
+  histograma?: { inicio: number; fim: number; n: number }[];
+  quantis?: {
+    p5: number;
+    p25: number;
+    mediana: number;
+    p75: number;
+    p95: number;
+    min: number;
+    max: number;
+  };
 };
 
 export type TesteForense = {

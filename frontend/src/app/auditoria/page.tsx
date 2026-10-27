@@ -10,9 +10,11 @@ import {
   type BoletinsResposta,
   type ContaFechada,
   type ForenseResposta,
+  type PareadoResposta,
 } from "@/lib/api";
 import { inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { Pareado } from "@/components/auditoria/Pareado";
 import {
   Boletins,
   CorrelacoesPorUf,
@@ -54,6 +56,7 @@ export default function PaginaAuditoria() {
   const [dados, setDados] = useState<AuditoriaResposta | null>(null);
   const [forense, setForense] = useState<ForenseResposta | null>(null);
   const [boletins, setBoletins] = useState<BoletinsResposta | null>(null);
+  const [par, setPar] = useState<PareadoResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +64,7 @@ export default function PaginaAuditoria() {
     setDados(null);
     setForense(null);
     setBoletins(null);
+    setPar(null);
     setErro(null);
     const api = criarApi(ambiente);
     const anterior = AMBIENTES.find(
@@ -79,6 +83,12 @@ export default function PaginaAuditoria() {
       const turno = ambiente.turno;
       api.forense(ele, turno).then((d) => vivo && setForense(d)).catch(() => undefined);
       api.boletins(ele, turno).then((d) => vivo && setBoletins(d)).catch(() => undefined);
+      if (anterior) {
+        api
+          .pareado(ele, anterior)
+          .then((d) => vivo && setPar(d))
+          .catch(() => undefined);
+      }
     }
     return () => {
       vivo = false;
@@ -145,7 +155,7 @@ export default function PaginaAuditoria() {
           sem apuração suficiente para auditar
         </p>
       ) : (
-        <Relatorio d={dados} f={forense} b={boletins} />
+        <Relatorio d={dados} f={forense} b={boletins} p={par} />
       )}
     </main>
   );
@@ -177,10 +187,12 @@ function Relatorio({
   d,
   f,
   b,
+  p,
 }: {
   d: AuditoriaResposta;
   f: ForenseResposta | null;
   b: BoletinsResposta | null;
+  p: PareadoResposta | null;
 }) {
   const contasFecham = d.contas.length > 0 && d.contas.every((c) => c.fecha);
   const viraria = d.cenarios.some((c) => c.muda_o_vencedor);
@@ -341,6 +353,19 @@ function Relatorio({
 
       <Secao
         n="5"
+        forca="força probatória: ALTA — e a mais sensível que temos"
+        titulo="CADA MUNICÍPIO CONTRA ELE MESMO"
+        sub="O teste pareado entre turnos. Rodando sobre um turno só, a bateria da seção 4 deixou passar troca de votos e injeção difusa em todos os cenários que ensaiamos: o ruído entre municípios é maior que o sinal, porque interior e capital votam diferente por razões que nada têm a ver com fraude. Pareando, essa variância some — o lugar é o mesmo nos dois turnos, e a diferença cancela a estrutura regional inteira."
+      >
+        {p ? (
+          <Pareado d={p} />
+        ) : (
+          <Nota>carregando a comparação entre turnos</Nota>
+        )}
+      </Secao>
+
+      <Secao
+        n="6"
         forca="força probatória: A MAIOR DISPONÍVEL AQUI"
         titulo="DUAS ORIGENS INDEPENDENTES"
         sub="O único teste que não verifica uma fonte contra ela mesma. A divulgação sai de resultados.tse.jus.br durante a noite; os boletins saem do portal de dados abertos, depois, por outro caminho. Divergência é achado forte. Convergência é necessária e não suficiente."
@@ -349,7 +374,7 @@ function Relatorio({
       </Secao>
 
       <Secao
-        n="6"
+        n="7"
         forca=""
         titulo="O QUE ESTA AUDITORIA NÃO RESPONDE"
         sub="Está aqui por desenho. Relatório que só mostra o que passou no teste convida a ler “passou” como “está provado”."
