@@ -49,6 +49,31 @@ function envolvente(features: Feicao[]) {
   return { x0, y0, x1, y1 };
 }
 
+/** Zoom e deslocamento. `k` multiplica, `x`/`y` deslocam, em pixels de CSS. */
+type Vista = { k: number; x: number; y: number };
+
+const VISTA_INICIAL: Vista = { k: 1, x: 0, y: 0 };
+
+/** Limites do zoom. Abaixo de 1 o mapa encolheria dentro da própria moldura;
+ *  acima de 60 um município de São Paulo já ocupa a tela inteira. */
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 60;
+
+/**
+ * Aplica, na ordem, a densidade do monitor e depois a vista.
+ *
+ * Fica numa função só porque o desenho e a detecção do mouse PRECISAM usar a
+ * mesma matriz. Se divergissem, o clique acertaria um município e a cor
+ * mostraria outro — e o erro seria invisível até alguém conferir à mão.
+ */
+function aplicar(
+  ctx: CanvasRenderingContext2D,
+  escala: number,
+  v: Vista,
+): void {
+  ctx.setTransform(escala * v.k, 0, 0, escala * v.k, escala * v.x, escala * v.y);
+}
+
 /**
  * Traça a feição no contexto, deixando o caminho pronto para `fill` ou
  * `isPointInPath`.
@@ -144,6 +169,11 @@ export function MapaCidades({
   // mapa por estado, e pela mesma razão: um painel que troca a cada pixel do
   // mouse nunca fica parado para ser lido.
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [vista, setVista] = useState<Vista>(VISTA_INICIAL);
+  // Arrasto vive em ref, não em estado: ele muda a cada `mousemove` e um
+  // `setState` por quadro só para guardar a posição anterior forçaria uma
+  // renderização de React a 60 Hz sem nada novo para pintar.
+  const arrasto = useRef<{ x: number; y: number; moveu: boolean } | null>(null);
   const fotos = useFotos();
   const caixaRef = useRef<HTMLDivElement | null>(null);
 
@@ -267,6 +297,16 @@ export function MapaCidades({
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
     ctx.clearRect(0, 0, dim.w, dim.h);
 
+    // Recorte na área do mapa: com zoom e deslocamento a malha passa a
+    // exceder a moldura, e sem isto ela invadiria a faixa do detalhe e o
+    // cartão ficaria sobre um fundo pintado.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, geometria.larguraMalha, dim.h);
+    ctx.clip();
+
+    aplicar(ctx, escala, vista);
+
     for (const f of geometria.features) {
       const d = porIbge.get(f.properties.codarea);
       tracar(ctx, f, geometria.projetar);
@@ -299,35 +339,90 @@ export function MapaCidades({
         tracar(ctx, f, geometria.projetar);
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#000";
-        ctx.lineWidth = 3.5;
+        // Espessura dividida pelo zoom: o traço está em coordenadas já
+        // ampliadas, e sem a divisão um contorno de 1,6px vira 16px em zoom
+        // 10 e engole o município que deveria destacar.
+        ctx.lineWidth = 3.5 / vista.k;
         ctx.stroke();
-        ctx.strokeStyle = "var(--amarelo)";
         ctx.strokeStyle = "#ffdf00";
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.6 / vista.k;
         ctx.stroke();
       }
     }
-  }, [geometria, porIbge, dim, selecionada]);
+    ctx.restore();
+  }, [geometria, porIbge, dim, selecionada, vista]);
 
   /** Qual município está sob o ponto, ou `null`. */
   const acharSob = (e: React.MouseEvent<HTMLCanvasElement>): Feicao | null => {
     const canvas = canvasRef.current;
     if (!canvas || !geometria) return null;
     const r = canvas.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
+    const escala = window.devicePixelRatio || 1;
+    // `isPointInPath` recebe coordenada de DISPOSITIVO, sem a transformação
+    // corrente — daí a multiplicação pela escala do monitor. Com a tela em
+    // 100% isso é a identidade, e por isso o erro passava despercebido; em
+    // tela de alta densidade o alvo ficava deslocado.
+    const x = (e.clientX - r.left) * escala;
+    const y = (e.clientY - r.top) * escala;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
+    ctx.save();
+    aplicar(ctx, escala, vista);
     // De trás para a frente: os últimos desenhados são os que estão por cima.
     for (let i = geometria.features.length - 1; i >= 0; i--) {
       const f = geometria.features[i];
       tracar(ctx, f, geometria.projetar);
-      if (ctx.isPointInPath(x, y)) return f;
+      if (ctx.isPointInPath(x, y)) {
+        ctx.restore();
+        return f;
+      }
     }
+    ctx.restore();
     return null;
   };
 
+  /** Roda do mouse: amplia mantendo fixo o ponto sob o cursor. */
+  const aoRodar = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect();
+    const cx = e.clientX - r.left;
+    const cy = e.clientY - r.top;
+    setVista((v) => {
+      const fator = Math.exp(-e.deltaY * 0.0015);
+      const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.k * fator));
+      // Ponto do mapa sob o cursor, antes e depois: igualar os dois é o que
+      // faz a ampliação acontecer "no cursor" em vez de no canto da tela.
+      const px = (cx - v.x) / v.k;
+      const py = (cy - v.y) / v.k;
+      return { k, x: cx - k * px, y: cy - k * py };
+    });
+  };
+
+  const aoPressionar = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    arrasto.current = { x: e.clientX, y: e.clientY, moveu: false };
+  };
+
+  const aoSoltar = () => {
+    arrasto.current = null;
+  };
+
   const aoMover = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const a = arrasto.current;
+    if (a) {
+      const dx = e.clientX - a.x;
+      const dy = e.clientY - a.y;
+      // Três pixels de tolerância: sem eles, o tremor natural da mão entre
+      // apertar e soltar contaria como arrasto e o clique nunca selecionaria.
+      if (!a.moveu && Math.hypot(dx, dy) > 3) a.moveu = true;
+      if (a.moveu) {
+        a.x = e.clientX;
+        a.y = e.clientY;
+        setVista((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+        setSob(null);
+      }
+      return;
+    }
     const f = acharSob(e);
     setSob(f ? (porIbge.get(f.properties.codarea) ?? null) : null);
   };
@@ -362,10 +457,17 @@ export function MapaCidades({
     };
     varrer(f.geometry.coordinates);
     if (!Number.isFinite(x0)) return null;
-    return [(x0 + x1) / 2, (y0 + y1) / 2];
-  }, [geometria, selecionada]);
+    // A vista entra aqui também: o centro sai em coordenadas projetadas, e a
+    // linha de ligação é desenhada em SVG, que não passa pela matriz do
+    // canvas. Sem isto a ponta ficaria onde o município estava antes do zoom.
+    const px = (x0 + x1) / 2;
+    const py = (y0 + y1) / 2;
+    return [vista.k * px + vista.x, vista.k * py + vista.y];
+  }, [geometria, selecionada, vista]);
 
   const aoClicar = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Arrastar o mapa não é escolher um município.
+    if (arrasto.current?.moveu) return;
     const f = acharSob(e);
     // Clicar no mesmo município fecha, como o × do cartão. Clicar no vazio
     // também fecha — é o gesto que todo mapa com detalhe lateral aceita.
@@ -394,10 +496,17 @@ export function MapaCidades({
           <canvas
             ref={canvasRef}
             onMouseMove={aoMover}
-            onMouseLeave={() => setSob(null)}
+            onMouseLeave={() => {
+              setSob(null);
+              aoSoltar();
+            }}
+            onMouseDown={aoPressionar}
+            onMouseUp={aoSoltar}
             onClick={aoClicar}
+            onWheel={aoRodar}
+            onDoubleClick={() => setVista(VISTA_INICIAL)}
             style={{ width: dim.w, height: dim.h }}
-            className="cursor-crosshair"
+            className={vista.k > 1 ? "cursor-grab" : "cursor-crosshair"}
           />
           <DetalheDaCidade
             m={selecionada ? (porIbge.get(selecionada) ?? null) : null}
@@ -412,6 +521,20 @@ export function MapaCidades({
             {inteiro(dados.length)} municípios · cor pela liderança,
             intensidade pela margem
           </p>
+          <p className="absolute left-2 top-5 font-mono text-[10px] text-[var(--texto-fraco)]">
+            roda amplia · arraste desloca · duplo clique reenquadra
+          </p>
+          {vista.k > 1 && (
+            <button
+              type="button"
+              onClick={() => setVista(VISTA_INICIAL)}
+              className="absolute right-2 top-1 border border-[var(--borda)] bg-[var(--cartao)] px-2 py-0.5 font-mono text-[10px] text-[var(--texto-fraco)] transition-colors hover:text-[var(--amarelo)]"
+              style={{ right: LARGURA_DETALHE + 8 }}
+            >
+              {vista.k.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}×
+              · REENQUADRAR
+            </button>
+          )}
           {sob && !selecionada && <Dica m={sob} />}
         </>
       )}
