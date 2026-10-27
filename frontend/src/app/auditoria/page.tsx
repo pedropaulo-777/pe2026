@@ -76,7 +76,7 @@ export default function PaginaAuditoria() {
     // estado legítimo e não erro.
     const ele = ambiente.eleicao;
     if (ele) {
-      const turno = ele === 6258 ? 2 : 1;
+      const turno = ambiente.turno;
       api.forense(ele, turno).then((d) => vivo && setForense(d)).catch(() => undefined);
       api.boletins(ele, turno).then((d) => vivo && setBoletins(d)).catch(() => undefined);
     }

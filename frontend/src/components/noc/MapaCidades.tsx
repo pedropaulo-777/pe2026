@@ -1,10 +1,13 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { criarApi, type Ambiente, type ResumoMunicipio } from "@/lib/api";
 import { inteiro, percentual } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
+import { useFotos } from "@/components/noc/BarrasVoto3D";
+import { useMovimentoReduzido } from "@/hooks/useMovimentoReduzido";
 
 type Feicao = {
   type: "Feature";
@@ -14,6 +17,11 @@ type Feicao = {
     coordinates: number[][][] | number[][][][];
   };
 };
+
+/** Faixa do detalhe, à direita. Mesma medida do mapa por estado. */
+const LARGURA_DETALHE = 212;
+
+const BRANCO_LIGACAO = "#ffffff";
 
 /** Mercator esférico, em radianos. Mesma fórmula do `d3.geoMercator`. */
 function mercator([lon, lat]: [number, number]): [number, number] {
@@ -132,6 +140,11 @@ export function MapaCidades({
   const [erro, setErro] = useState<string | null>(null);
   const [dim, setDim] = useState({ w: 0, h: 0 });
   const [sob, setSob] = useState<ResumoMunicipio | null>(null);
+  // O detalhe segue o CLIQUE, e a dica segue o PONTEIRO. Mesma divisão do
+  // mapa por estado, e pela mesma razão: um painel que troca a cada pixel do
+  // mouse nunca fica parado para ser lido.
+  const [selecionada, setSelecionada] = useState<string | null>(null);
+  const fotos = useFotos();
   const caixaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -147,9 +160,8 @@ export function MapaCidades({
 
   useEffect(() => {
     let vivo = true;
-    const turno = ambiente.eleicao === 6258 ? 2 : 1;
     criarApi(ambiente)
-      .municipios(turno)
+      .municipios(ambiente.turno)
       .then((d) => vivo && setDados(d))
       .catch(() => vivo && setDados([]));
     return () => {
@@ -224,8 +236,11 @@ export function MapaCidades({
     const altura = caixa.y1 - caixa.y0;
     if (!(largura > 0) || !(altura > 0)) return null;
 
-    const k = Math.min(dim.w / largura, dim.h / altura);
-    const dx = (dim.w - largura * k) / 2;
+    // A malha ocupa só o que sobra da faixa do detalhe, como no mapa por
+    // estado: o cartão mora num espaço reservado, e não por cima do desenho.
+    const larguraMalha = Math.max(240, dim.w - LARGURA_DETALHE);
+    const k = Math.min(larguraMalha / largura, dim.h / altura);
+    const dx = (larguraMalha - largura * k) / 2;
     const dy = (dim.h - altura * k) / 2;
 
     const projetar = (p: [number, number]): [number, number] | null => {
@@ -234,7 +249,11 @@ export function MapaCidades({
       // O eixo y do Mercator cresce para o norte e o do canvas para baixo.
       return [dx + (mx - caixa.x0) * k, dy + (caixa.y1 - my) * k];
     };
-    return { projetar, features: malha.features };
+    return {
+      projetar,
+      features: malha.features,
+      larguraMalha: Math.max(240, dim.w - LARGURA_DETALHE),
+    };
   }, [malha, caixa, dim.w, dim.h]);
 
   useEffect(() => {
@@ -268,27 +287,90 @@ export function MapaCidades({
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-  }, [geometria, porIbge, dim]);
 
-  /** Hit-testing exato: refaz o caminho e pergunta se o ponto caiu dentro. */
-  const aoMover = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Contorno do selecionado por último, para não ficar sob o vizinho.
+    // Dois traços: o escuro afasta o amarelo das cores vizinhas, que num
+    // município de poucos pixels encostam no contorno por todos os lados.
+    if (selecionada) {
+      const f = geometria.features.find(
+        (x) => x.properties.codarea === selecionada,
+      );
+      if (f) {
+        tracar(ctx, f, geometria.projetar);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.strokeStyle = "var(--amarelo)";
+        ctx.strokeStyle = "#ffdf00";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+  }, [geometria, porIbge, dim, selecionada]);
+
+  /** Qual município está sob o ponto, ou `null`. */
+  const acharSob = (e: React.MouseEvent<HTMLCanvasElement>): Feicao | null => {
     const canvas = canvasRef.current;
-    if (!canvas || !geometria) return;
+    if (!canvas || !geometria) return null;
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return null;
     // De trás para a frente: os últimos desenhados são os que estão por cima.
     for (let i = geometria.features.length - 1; i >= 0; i--) {
       const f = geometria.features[i];
       tracar(ctx, f, geometria.projetar);
-      if (ctx.isPointInPath(x, y)) {
-        setSob(porIbge.get(f.properties.codarea) ?? null);
+      if (ctx.isPointInPath(x, y)) return f;
+    }
+    return null;
+  };
+
+  const aoMover = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const f = acharSob(e);
+    setSob(f ? (porIbge.get(f.properties.codarea) ?? null) : null);
+  };
+
+  /**
+   * Centro do município selecionado, em pixels do canvas.
+   *
+   * Centro do retângulo envolvente, e não centroide de área. Para a ponta de
+   * uma linha de ligação a diferença é invisível, e o centroide verdadeiro
+   * exigiria somar áreas de anéis com buracos — conta que não paga o que
+   * entrega aqui.
+   */
+  const centro = useMemo((): [number, number] | null => {
+    if (!geometria || !selecionada) return null;
+    const f = geometria.features.find(
+      (x) => x.properties.codarea === selecionada,
+    );
+    if (!f) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const varrer = (c: unknown): void => {
+      const a = c as number[];
+      if (typeof a[0] === "number") {
+        const p = geometria.projetar([a[0], a[1]]);
+        if (!p) return;
+        if (p[0] < x0) x0 = p[0];
+        if (p[0] > x1) x1 = p[0];
+        if (p[1] < y0) y0 = p[1];
+        if (p[1] > y1) y1 = p[1];
         return;
       }
-    }
-    setSob(null);
+      for (const sub of c as unknown[]) varrer(sub);
+    };
+    varrer(f.geometry.coordinates);
+    if (!Number.isFinite(x0)) return null;
+    return [(x0 + x1) / 2, (y0 + y1) / 2];
+  }, [geometria, selecionada]);
+
+  const aoClicar = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const f = acharSob(e);
+    // Clicar no mesmo município fecha, como o × do cartão. Clicar no vazio
+    // também fecha — é o gesto que todo mapa com detalhe lateral aceita.
+    const codigo = f?.properties.codarea ?? null;
+    setSelecionada((atual) => (codigo && codigo !== atual ? codigo : null));
   };
 
   if (erro) {
@@ -313,14 +395,24 @@ export function MapaCidades({
             ref={canvasRef}
             onMouseMove={aoMover}
             onMouseLeave={() => setSob(null)}
+            onClick={aoClicar}
             style={{ width: dim.w, height: dim.h }}
             className="cursor-crosshair"
+          />
+          <DetalheDaCidade
+            m={selecionada ? (porIbge.get(selecionada) ?? null) : null}
+            centro={centro}
+            larguraMalha={geometria?.larguraMalha ?? dim.w}
+            largura={dim.w}
+            altura={dim.h}
+            fotos={fotos}
+            aoFechar={() => setSelecionada(null)}
           />
           <p className="absolute left-2 top-1 font-mono text-[10px] text-[var(--texto-fraco)]">
             {inteiro(dados.length)} municípios · cor pela liderança,
             intensidade pela margem
           </p>
-          {sob && <Dica m={sob} />}
+          {sob && !selecionada && <Dica m={sob} />}
         </>
       )}
     </div>
@@ -371,5 +463,252 @@ function Dica({ m }: { m: ResumoMunicipio }) {
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * Cartão do município selecionado, irmão do `DetalheDoEstado`.
+ *
+ * Mesma anatomia e mesma estética de propósito: faixa reservada à direita,
+ * ligação com joelho saindo do município, nome em amarelo, retrato e
+ * percentual grande de cada um dos dois. Trocar de nível de recorte não
+ * deveria obrigar a reaprender a tela.
+ *
+ * O que muda é só o que o nível exige. Município tem nome bem mais longo que
+ * UF, então o corpo da letra cede mais, e a sigla do estado aparece junto do
+ * percentual apurado — existem dezenas de municípios homônimos em estados
+ * diferentes, e sem a sigla o cartão seria ambíguo.
+ */
+function DetalheDaCidade({
+  m,
+  centro,
+  larguraMalha,
+  largura,
+  altura,
+  fotos,
+  aoFechar,
+}: {
+  m: ResumoMunicipio | null;
+  centro: [number, number] | null;
+  larguraMalha: number;
+  largura: number;
+  altura: number;
+  fotos: Record<string, { foto?: string }>;
+  aoFechar: () => void;
+}) {
+  // Antes de qualquer `return`: hook não pode ficar atrás de condição.
+  // Desestruturado — ver a mesma nota no detalhe do estado.
+  const { reduzido: semMovimento } = useMovimentoReduzido();
+
+  const margem = 10;
+  const faixaX = larguraMalha + margem;
+  const faixaLargura = largura - faixaX - margem;
+  if (faixaLargura < 140 || !m) return null;
+
+  const topoY = margem;
+  const entradaY = topoY + 26;
+
+  const ordenados = Object.entries(m.por_candidato)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2);
+
+  let caminho: string | null = null;
+  let comprimento = 0;
+  if (centro) {
+    const [cx, cy] = centro;
+    const subida = cy - entradaY;
+    const espaco = Math.max(18, faixaX - 6 - cx);
+    const horizontalMin = 38;
+    const avanco = Math.max(
+      12,
+      Math.min(Math.abs(subida), espaco - horizontalMin),
+    );
+    const joelhoX = cx + avanco;
+    const fimX = faixaX - 6;
+    caminho = `M ${cx} ${cy} L ${joelhoX} ${entradaY} H ${fimX}`;
+    comprimento =
+      Math.hypot(joelhoX - cx, entradaY - cy) + Math.max(0, fimX - joelhoX);
+  }
+
+  const nome = m.nome;
+  const camadas = [
+    { w: 7, o: 0.07 },
+    { w: 3.4, o: 0.14 },
+    { w: 1.1, o: 0.85 },
+  ];
+
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      {caminho && centro && (
+        // `key` na SVG inteira e prefixada: ver a nota no detalhe do estado
+        // sobre irmãos com a mesma chave acumulando linhas na tela.
+        <svg
+          key={`ligacao-${m.codigo_ibge}`}
+          className="absolute inset-0 h-full w-full overflow-visible"
+          viewBox={`0 0 ${largura} ${altura}`}
+          shapeRendering="geometricPrecision"
+        >
+          {camadas.map((camada) => (
+            <motion.path
+              key={`base-${camada.w}`}
+              d={caminho}
+              fill="none"
+              stroke={BRANCO_LIGACAO}
+              strokeWidth={camada.w}
+              strokeLinecap="round"
+              opacity={camada.o}
+              initial={{ pathLength: semMovimento ? 1 : 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: semMovimento ? 0 : 0.4, ease: "easeOut" }}
+            />
+          ))}
+
+          {!semMovimento &&
+            camadas.map((camada) => (
+              <motion.path
+                key={`pulso-${camada.w}`}
+                d={caminho}
+                fill="none"
+                stroke={BRANCO_LIGACAO}
+                strokeWidth={camada.w}
+                strokeLinecap="round"
+                opacity={camada.o}
+                strokeDasharray={`16 ${comprimento}`}
+                initial={{ strokeDashoffset: comprimento }}
+                animate={{ strokeDashoffset: -16 }}
+                transition={{
+                  duration: 1.9,
+                  ease: "linear",
+                  repeat: Infinity,
+                  repeatDelay: 1.1,
+                  delay: 0.5,
+                }}
+              />
+            ))}
+
+          <motion.circle
+            cx={centro[0]}
+            cy={centro[1]}
+            r="3"
+            fill={BRANCO_LIGACAO}
+            initial={{ opacity: semMovimento ? 0.9 : 0 }}
+            animate={{ opacity: 0.9 }}
+            transition={{ duration: 0.2 }}
+          />
+        </svg>
+      )}
+
+      <motion.div
+        key={`bloco-${m.codigo_ibge}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{
+          duration: 0.45,
+          ease: "easeOut",
+          delay: semMovimento ? 0 : 0.42,
+        }}
+        className="absolute"
+        style={{ left: faixaX, top: topoY, width: faixaLargura }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            {/* Corpo conforme o nome, como no estado — só que a escala desce
+                mais: nome de município vai de três letras a mais de vinte na
+                mesma faixa de 212px. */}
+            <p
+              className="font-bold uppercase leading-[1.08] text-[var(--amarelo)]"
+              style={{
+                fontSize:
+                  nome.length <= 9
+                    ? 21
+                    : nome.length <= 14
+                      ? 17
+                      : nome.length <= 20
+                        ? 14
+                        : 12,
+                letterSpacing: "0.015em",
+              }}
+            >
+              {nome}
+            </p>
+            <p className="mt-1 font-mono text-[9px] text-[var(--texto-fraco)]">
+              {m.uf} · {percentual(m.percentual_totalizado)} apurado
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={aoFechar}
+            title="fechar"
+            className="pointer-events-auto -mt-1 shrink-0 px-1 font-mono text-[15px] leading-none text-[var(--texto-fraco)] transition-colors hover:text-[var(--amarelo)]"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-3">
+          {ordenados.map(([numero, votos]) => {
+            const c = corCandidato(numero);
+            // Percentual calculado aqui, e não vindo do TSE como no estado:
+            // do município guardamos os votos, não o `pvap` publicado. A
+            // divisão por válidos dá o mesmo número, com o arredondamento
+            // feito na tela — e por isso o rodapé do painel marca o mapa de
+            // cidades como cálculo, e não como dado reproduzido.
+            const pct =
+              m.votos_validos > 0 ? (votos / m.votos_validos) * 100 : 0;
+            return (
+              <div key={numero} className="flex items-center gap-2">
+                <RetratoCidade numero={numero} foto={fotos[numero]?.foto} />
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="truncate text-[11px] font-bold leading-tight"
+                    style={{ color: c.forte }}
+                  >
+                    {nomeExibicao(numero, numero)}
+                  </p>
+                  <p className="font-mono text-[9px] leading-tight text-[var(--texto-fraco)]">
+                    {inteiro(votos)} votos
+                  </p>
+                  <p
+                    className="mt-0.5 font-mono text-[21px] font-bold leading-none"
+                    style={{ color: c.forte }}
+                  >
+                    {pct.toLocaleString("pt-BR", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                    %
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function RetratoCidade({ numero, foto }: { numero: string; foto?: string }) {
+  const c = corCandidato(numero);
+  if (!foto) {
+    return (
+      <span
+        className="flex h-10 w-10 shrink-0 items-center justify-center border font-mono text-[13px] font-bold"
+        style={{ borderColor: c.forte, color: c.forte }}
+      >
+        {numero}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={foto}
+      alt=""
+      className="h-10 w-10 shrink-0 border object-cover"
+      style={{ borderColor: c.forte }}
+    />
   );
 }

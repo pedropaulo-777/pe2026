@@ -142,6 +142,15 @@ export type Ambiente = {
   rotulo: string;
   base: string;
   eleicao?: number;
+  /**
+   * Turno do pleito.
+   *
+   * Declarado aqui em vez de deduzido do número da eleição em cada tela: o
+   * código da eleição é descoberto no índice do TSE e não tem relação fixa
+   * com o turno, então deduzir `6258 ? 2 : 1` espalharia a mesma suposição
+   * frágil por cada componente que precisasse dela.
+   */
+  turno: number;
   sintetico: boolean;
   nota?: string;
 };
@@ -160,8 +169,22 @@ export type Ambiente = {
  * ela. Para trazer de volta, basta recolocar a entrada.
  */
 export const AMBIENTES: Ambiente[] = [
-  { id: "t2", rotulo: "2º TURNO", base: "/api", eleicao: 6258, sintetico: false },
-  { id: "t1", rotulo: "1º TURNO", base: "/api", eleicao: 6257, sintetico: false },
+  {
+    id: "t2",
+    rotulo: "2º TURNO",
+    base: "/api",
+    eleicao: 6258,
+    turno: 2,
+    sintetico: false,
+  },
+  {
+    id: "t1",
+    rotulo: "1º TURNO",
+    base: "/api",
+    eleicao: 6257,
+    turno: 1,
+    sintetico: false,
+  },
 ];
 
 function montar(amb: Ambiente, caminho: string, extra?: string): string {
