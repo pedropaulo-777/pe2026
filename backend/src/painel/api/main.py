@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -318,6 +319,44 @@ async def analise_pareada(
         cargo or padrao_cargo,
         eleicao or padrao_eleicao,
         eleicao_anterior,
+    )
+
+
+@app.get("/analise/urna", tags=["analise"])
+async def analise_urna(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=1),
+    cargo: int | None = Query(default=None),
+    numero: str | None = Query(default=None),
+    janela_inicio: datetime | None = Query(default=None),
+    janela_fim: datetime | None = Query(default=None),
+) -> dict:
+    """Equipamento, biometria e cronologia de cada secao.
+
+    **Nao e resultado oficial e nao conclui fraude.** Le as colunas que o
+    boletim traz alem da contagem: tipo de urna, junta apuradora, numero e
+    carga do equipamento, horarios de abertura, encerramento, emissao e
+    recebimento, e a quantidade de eleitores com biometria cadastrada que nao
+    foram habilitados por ela.
+
+    `janela_inicio` e `janela_fim` comparam a votacao das secoes que chegaram
+    a totalizacao dentro do intervalo com a de todas as outras -- e como se
+    testa, com dado, a suspeita de que uma pausa na divulgacao teria servido
+    para inserir resultado.
+
+    Exige a carga de secoes com os campos de urna
+    (`tools/bu_secoes.py`, a partir de novembro de 2026).
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.urna_do_pleito(
+        session,
+        eleicao or padrao_eleicao,
+        turno,
+        cargo or padrao_cargo,
+        numero,
+        janela_inicio=janela_inicio,
+        janela_fim=janela_fim,
     )
 
 

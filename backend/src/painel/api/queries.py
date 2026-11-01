@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -19,6 +20,7 @@ from painel.analise import auditoria as auditoria_mod
 from painel.analise import blocos as blocos_mod
 from painel.analise import forense
 from painel.analise import pareado
+from painel.analise import urna as urna_mod
 from painel.config import get_settings
 from painel.db.models import (
     MunicipioResultado,
@@ -778,6 +780,40 @@ def _secoes_da_uf(session: Session, eleicao: int, turno: int, cargo: int, uf: st
     ]
 
 
+def _urnas_da_uf(session: Session, eleicao: int, turno: int, cargo: int, uf: str):
+    """Como `_secoes_da_uf`, mas com o equipamento e os horarios.
+
+    Separada em vez de unificada porque carrega quatorze colunas a mais e a
+    bateria forense nao usa nenhuma delas -- pagar essa memoria em toda
+    consulta de Klimek seria desperdicio numa VM de 2 GB.
+    """
+    linhas = session.execute(
+        select(SecaoResultado).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.uf == uf,
+        )
+    ).scalars()
+    return [
+        urna_mod.Urna(
+            uf=l.uf, municipio=l.municipio, municipio_nome=l.municipio_nome,
+            zona=l.zona, secao=l.secao, aptos=l.aptos,
+            comparecimento=l.comparecimento, votos_nominais=l.votos_nominais,
+            brancos=l.brancos, nulos=l.nulos,
+            por_candidato={k: int(v) for k, v in (l.por_candidato or {}).items()},
+            local=l.local, tipo_urna=l.tipo_urna,
+            biometria_sem_habilitacao=l.biometria_sem_habilitacao,
+            abstencoes=l.abstencoes, numero=l.urna, carga=l.carga,
+            flashcard=l.flashcard, carga_em=l.carga_em, aberta_em=l.aberta_em,
+            encerrada_em=l.encerrada_em, emitido_em=l.emitido_em,
+            recebido_em=l.recebido_em, junta=l.junta, turma=l.turma,
+            agregadas=l.agregadas,
+        )
+        for l in linhas
+    ]
+
+
 def forense_do_pleito(
     session: Session, eleicao: int, turno: int, cargo: int, numero: str | None = None
 ) -> dict:
@@ -1146,4 +1182,289 @@ def auditoria_pareada(
             "min": round(ordenados[0], 2) if ordenados else 0.0,
             "max": round(ordenados[-1], 2) if ordenados else 0.0,
         },
+    }
+
+
+def _urna_censo_vazio() -> dict:
+    return {
+        "secoes": 0,
+        "por_tipo": Counter(),
+        "comparecimento_por_tipo": Counter(),
+        "com_junta": 0,
+        "comparecimento_com_junta": 0,
+        "com_agregadas": 0,
+        "sem_metadado": 0,
+    }
+
+
+def _na_janela(u, inicio: datetime, fim: datetime) -> bool:
+    return u.recebido_em is not None and inicio <= u.recebido_em <= fim
+
+
+def _achado_cru(a) -> dict:
+    return {
+        "chave": a.chave, "uf": a.uf, "municipio": a.municipio_nome,
+        "zona": a.zona, "secao": a.secao, "tipo": a.tipo,
+        "escore": round(a.escore, 2), "classe": a.classe,
+        "detalhe": a.detalhe, "comparecimento": a.comparecimento,
+    }
+
+
+def _mais_votado_nas_secoes(
+    session: Session, eleicao: int, turno: int, cargo: int, ufs: list[str]
+) -> str:
+    """Candidato de referencia, quando nao vem pedido: o mais votado."""
+    total: dict[str, int] = {}
+    for uf in ufs:
+        for (pc,) in session.execute(
+            select(SecaoResultado.por_candidato).where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+                SecaoResultado.uf == uf,
+            )
+        ):
+            for n, v in (pc or {}).items():
+                total[n] = total.get(n, 0) + int(v)
+    return max(total, key=total.get) if total else "0"
+
+
+def urna_do_pleito(
+    session: Session,
+    eleicao: int,
+    turno: int,
+    cargo: int,
+    numero: str | None = None,
+    *,
+    janela_inicio: datetime | None = None,
+    janela_fim: datetime | None = None,
+    limite_achados: int = 50,
+) -> dict:
+    """Bateria de equipamento, biometria e cronologia, UF a UF.
+
+    Mesmo desenho de `forense_do_pleito`: uma UF por vez na memoria, e o que
+    precisa ser nacional acumula em estrutura leve -- `Ponto` para os decis e
+    um dicionario de numero de urna para a checagem de repeticao. Sao Paulo
+    tem ~90 mil secoes e cabe; as 500 mil do pais, nao.
+
+    A vespera usada no teste de carga tardia nao esta fixa no codigo: sai da
+    data mais frequente de encerramento das proprias urnas, que e o dia do
+    pleito. Assim a consulta serve aos dois turnos sem parametro de calendario.
+    """
+    ufs = [
+        u for (u,) in session.execute(
+            select(SecaoResultado.uf)
+            .where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+            )
+            .distinct()
+            .order_by(SecaoResultado.uf)
+        )
+    ]
+    if not ufs:
+        return {"versao": urna_mod.VERSAO, "secoes": 0, "ufs": []}
+
+    if numero is None:
+        numero = _mais_votado_nas_secoes(session, eleicao, turno, cargo, ufs)
+
+    amostra: list[urna_mod.Ponto] = []
+    total = _urna_censo_vazio()
+    onde_esta_a_urna: dict[str, str] = {}
+    repetidas: list[dict] = []
+    biometria_uf: list[dict] = []
+    discrepantes: list = []
+    cronologia_uf: list[dict] = []
+    tardios: list = []
+    lentos_emissao: list = []
+    lentos_transmissao: list = []
+    carga_tardia: list = []
+    chegada: Counter = Counter()
+    lotes: set[str] = set()
+    dias: Counter = Counter()
+    dentro = {"secoes": 0, "comparecimento": 0, "nominais": 0, "vencedor": 0}
+    fora = {"secoes": 0, "comparecimento": 0, "nominais": 0, "vencedor": 0}
+
+    # A vespera precisa ser conhecida antes de rodar o teste de carga, e ela
+    # vem dos dados. Uma consulta so de datas resolve sem uma segunda passada
+    # sobre as secoes inteiras.
+    for (quando,) in session.execute(
+        select(SecaoResultado.encerrada_em).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.encerrada_em.is_not(None),
+        )
+    ):
+        dias[quando.date()] += 1
+    dia = max(dias, key=dias.get, default=None)
+    vespera = (
+        datetime(dia.year, dia.month, dia.day) - timedelta(days=1)
+        if dia is not None else None
+    )
+
+    for uf in ufs:
+        urnas = _urnas_da_uf(session, eleicao, turno, cargo, uf)
+
+        c = urna_mod.censo(urnas)
+        total["secoes"] += c.secoes
+        total["por_tipo"].update(c.por_tipo)
+        total["comparecimento_por_tipo"].update(c.comparecimento_por_tipo)
+        total["com_junta"] += c.com_junta
+        total["comparecimento_com_junta"] += c.comparecimento_com_junta
+        total["com_agregadas"] += c.com_agregadas
+        total["sem_metadado"] += c.sem_metadado
+
+        b = urna_mod.biometria(urnas, numero)
+        amostra.extend(urna_mod.pontos(urnas, numero))
+        biometria_uf.append(
+            {
+                "uf": uf,
+                "secoes": b.secoes_consideradas,
+                "taxa": b.taxa_nacional,
+                "taxa_mediana": b.taxa_mediana,
+                "correlacao": b.correlacao,
+                "discrepantes": len(b.discrepantes),
+                "impossiveis": len(b.impossiveis),
+            }
+        )
+        discrepantes.extend(b.discrepantes[:limite_achados])
+
+        # Urna repetida e teste NACIONAL: o numero de serie e unico no pais, e
+        # a mesma urna em dois estados seria o achado mais forte da bateria.
+        for u in urnas:
+            if u.numero:
+                visto = onde_esta_a_urna.get(u.numero)
+                if visto is None:
+                    onde_esta_a_urna[u.numero] = u.chave
+                else:
+                    repetidas.append(
+                        {"urna": u.numero, "secoes": [visto, u.chave]}
+                    )
+            if u.flashcard:
+                lotes.add(u.flashcard)
+
+        e = urna_mod.equipamento(urnas, vespera=vespera)
+        carga_tardia.extend(e.carga_tardia[:limite_achados])
+
+        cr = urna_mod.cronologia(urnas)
+        cronologia_uf.extend(
+            {
+                "uf": x.uf, "secoes": x.secoes,
+                "encerramento_mediano": x.encerramento_mediano,
+                "emissao_mediana": x.emissao_mediana,
+                "transmissao_mediana": x.transmissao_mediana,
+            }
+            for x in cr.por_uf
+        )
+        tardios.extend(cr.encerramento_tardio[:limite_achados])
+        lentos_emissao.extend(cr.emissao_lenta[:limite_achados])
+        lentos_transmissao.extend(cr.transmissao_lenta[:limite_achados])
+        chegada.update(dict(cr.chegada))
+
+        if janela_inicio is not None and janela_fim is not None:
+            for u in urnas:
+                alvo = dentro if _na_janela(u, janela_inicio, janela_fim) else fora
+                if u.recebido_em is None:
+                    continue
+                alvo["secoes"] += 1
+                alvo["comparecimento"] += u.comparecimento
+                alvo["nominais"] += u.votos_nominais
+                alvo["vencedor"] += u.por_candidato.get(numero, 0)
+
+    for lista in (discrepantes, tardios, lentos_emissao, lentos_transmissao):
+        lista.sort(key=lambda a: -a.escore)
+
+    decis = urna_mod.decis_de(amostra)
+    amplitude = (
+        decis[-1].fatia_vencedor - decis[0].fatia_vencedor
+        if len(decis) > 1 else 0.0
+    )
+    comp_total = sum(p.comparecimento for p in amostra)
+
+    return {
+        "versao": urna_mod.VERSAO,
+        "eleicao": eleicao,
+        "turno": turno,
+        "cargo": cargo,
+        "referencia": numero,
+        "secoes": total["secoes"],
+        "ufs": ufs,
+        "vespera": vespera.isoformat() if vespera else None,
+        "censo": {
+            "secoes": total["secoes"],
+            "por_tipo": dict(total["por_tipo"]),
+            "comparecimento_por_tipo": dict(total["comparecimento_por_tipo"]),
+            "com_junta": total["com_junta"],
+            "comparecimento_com_junta": total["comparecimento_com_junta"],
+            "com_agregadas": total["com_agregadas"],
+            "sem_metadado": total["sem_metadado"],
+            "fora_do_ordinario": total["secoes"]
+            - total["por_tipo"].get(urna_mod.TIPO_URNA[1], 0),
+        },
+        "biometria": {
+            "secoes": len(amostra),
+            "taxa": (
+                sum(p.taxa * p.comparecimento for p in amostra) / comp_total
+                if comp_total else 0.0
+            ),
+            "correlacao": urna_mod.correlacao_de(amostra),
+            "amplitude_entre_decis": amplitude,
+            "decis": [
+                {
+                    "ordem": d.ordem, "taxa_minima": d.taxa_minima,
+                    "taxa_maxima": d.taxa_maxima, "secoes": d.secoes,
+                    "comparecimento": d.comparecimento,
+                    "fatia_vencedor": d.fatia_vencedor,
+                }
+                for d in decis
+            ],
+            "por_uf": biometria_uf,
+            "discrepantes": [
+                _achado_cru(a) for a in discrepantes[:limite_achados]
+            ],
+        },
+        "equipamento": {
+            "urnas_distintas": len(onde_esta_a_urna),
+            "repetidas": repetidas[:limite_achados],
+            "lotes_de_flashcard": len(lotes),
+            "carga_tardia": [
+                _achado_cru(a) for a in carga_tardia[:limite_achados]
+            ],
+        },
+        "cronologia": {
+            "por_uf": cronologia_uf,
+            "encerramento_tardio": [
+                _achado_cru(a) for a in tardios[:limite_achados]
+            ],
+            "emissao_lenta": [
+                _achado_cru(a) for a in lentos_emissao[:limite_achados]
+            ],
+            "transmissao_lenta": [
+                _achado_cru(a) for a in lentos_transmissao[:limite_achados]
+            ],
+            "chegada": [
+                {"instante": q.isoformat(), "secoes": n}
+                for q, n in sorted(chegada.items())
+            ],
+        },
+        "janela": (
+            None
+            if janela_inicio is None or janela_fim is None
+            else {
+                "inicio": janela_inicio.isoformat(),
+                "fim": janela_fim.isoformat(),
+                "dentro": dentro,
+                "fora": fora,
+                "fatia_dentro": (
+                    dentro["vencedor"] / dentro["nominais"]
+                    if dentro["nominais"] else 0.0
+                ),
+                "fatia_fora": (
+                    fora["vencedor"] / fora["nominais"]
+                    if fora["nominais"] else 0.0
+                ),
+            }
+        ),
     }
