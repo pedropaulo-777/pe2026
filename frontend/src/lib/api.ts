@@ -366,6 +366,9 @@ export function criarApi(amb: Ambiente) {
 export type UrnaPareadaResposta = {
   disponivel: boolean;
   versao: string;
+  gravado_em?: string | null;
+  segundos?: number | null;
+  ao_vivo?: boolean;
   motivo?: string;
   alvo?: string;
   finalistas?: string[];
@@ -409,6 +412,12 @@ export type AchadoUrna = {
 
 export type UrnaResposta = {
   versao: string;
+  /** Quando a bateria foi executada e gravada em `analise_runs`. */
+  gravado_em?: string | null;
+  /** Quanto a execução levou, em segundos. */
+  segundos?: number | null;
+  /** false quando vem do registro gravado, true quando foi recalculada. */
+  ao_vivo?: boolean;
   eleicao?: number;
   turno?: number;
   referencia?: string;

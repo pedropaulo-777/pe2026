@@ -73,6 +73,17 @@ export function Urna({ d }: { d: UrnaResposta }) {
           {nomeExibicao(ref, ref)}
         </strong>{" "}
         · {d.versao}
+        {/* Procedência: a tela serve a execução gravada, e dizer quando ela
+            rodou é parte da rastreabilidade — não enfeite. */}
+        {d.gravado_em && (
+          <>
+            {" "}
+            · executada em{" "}
+            {new Date(d.gravado_em).toLocaleString("pt-BR")}
+            {d.segundos ? ` em ${Math.round(d.segundos)}s` : ""}
+          </>
+        )}
+        {d.ao_vivo && " · calculada agora"}
       </p>
       {blocos.map((b, i) => (
         <motion.div

@@ -513,9 +513,10 @@ class AnaliseRun(Base):
     cria linha nova em vez de apagar a antiga.
 
     Existe tambem por um motivo prosaico: a bateria le meio milhao de secoes
-    UF a UF e leva minutos -- tempo que nenhuma pagina espera. O tempo medido
-    de cada execucao fica em `segundos`, para saber se ainda cabe rodar ao
-    vivo quando o volume crescer.
+    UF a UF, e medido no 2o turno leva 24s a de urna e 18s a pareada. Nenhuma
+    pagina espera 42 segundos, e o pleito terminou -- o numero nao muda mais.
+    O tempo de cada execucao fica em `segundos`, para saber se ainda cabe
+    rodar ao vivo quando o volume crescer.
     """
 
     __tablename__ = "analise_runs"

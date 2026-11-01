@@ -1,8 +1,8 @@
 """analise_runs: a analise gravada, com versao e parametros
 
-A bateria de urna le meio milhao de secoes UF a UF e leva minutos. Recalcular
-isso a cada visita de pagina e desperdicio: o dado nao muda mais, o pleito
-terminou.
+A bateria le meio milhao de secoes UF a UF: medido no 2o turno, 24s a de urna
+e 18s a pareada. Recalcular 42 segundos a cada visita de pagina e desperdicio
+-- o pleito terminou e o numero nao muda mais.
 
 Gravar tambem e o que o projeto pede: toda analise deve registrar metodo,
 versao, parametros e resultado, para poder ser refeita e conferida depois. Uma

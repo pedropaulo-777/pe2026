@@ -347,9 +347,10 @@ async def analise_urna(
     para inserir resultado.
 
     **Serve a execucao gravada**, de `analise_runs`, porque a bateria le meio
-    milhao de secoes UF a UF e leva minutos -- tempo que nenhuma pagina
-    espera. `ao_vivo=true` recalcula, e so faz sentido fora da tela. Pedir
-    janela tambem forca o calculo, porque a gravada tem a janela dela.
+    milhao de secoes UF a UF e leva dezenas de segundos -- e o dado de um
+    pleito encerrado nao muda mais. `ao_vivo=true` recalcula, e so faz sentido
+    fora da tela. Pedir janela tambem forca o calculo, porque a execucao
+    gravada tem a janela dela.
 
     Exige a carga de secoes com os campos de urna (`tools/bu_secoes.py`) e a
     gravacao da analise (`tools/auditoria_urna.py`).
