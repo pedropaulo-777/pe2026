@@ -510,8 +510,12 @@ def _discrepantes_no_municipio(urnas: Sequence[Urna]) -> list[Achado]:
 @dataclass(frozen=True)
 class AnaliseEquipamento:
     urnas_distintas: int
-    #: Mesmo numero de urna em mais de uma secao. Impossibilidade fisica.
+    #: Mesmo numero de urna em mais de uma secao, entre as secoes que TIVERAM
+    #: urna eletronica. Ali e impossibilidade fisica.
     repetidas: list[tuple[str, list[str]]]
+    #: Mesmo numero entre secoes apuradas por junta. Nao e achado: ver
+    #: `_tem_urna_eletronica`.
+    repetidas_sem_urna: list[tuple[str, list[str]]]
     #: Carga datada do dia do pleito ou depois.
     carga_tardia: list[Achado]
     #: Lotes de flashcard, para olhar concentracao por hardware.
@@ -520,18 +524,45 @@ class AnaliseEquipamento:
     versao: str = VERSAO
 
 
+def _tem_urna_eletronica(u: Urna) -> bool:
+    """A secao foi atendida por urna eletronica, ou contada a mao?
+
+    Descoberto rodando sobre o 2o turno real: vinte e cinco "urnas repetidas"
+    apareceram, todas no exterior -- um mesmo numero em dezoito consulados de
+    treze a cinquenta e dois eleitores cada, de Accra a Katmandu. Os boletins
+    sao todos diferentes, portanto nao e dado duplicado; o que eles tem em
+    comum e `junta` preenchida e `aberta_em`/`encerrada_em` vazios. Sao secoes
+    apuradas por junta, sem urna eletronica, onde o numero e marcador
+    compartilhado e nao serie de equipamento.
+
+    Sem esta distincao o painel apontaria "impossibilidade fisica" em 831
+    eleitores de consulado -- exatamente o tipo de falso positivo que custa a
+    credibilidade de tudo o mais que a auditoria afirma.
+    """
+    if u.junta is not None and u.junta != SEM_JUNTA:
+        return False
+    return u.aberta_em is not None or u.encerrada_em is not None
+
+
 def equipamento(
     urnas: Sequence[Urna], *, vespera: datetime | None = None
 ) -> AnaliseEquipamento:
     """Identidade do equipamento e data da carga."""
     por_numero: dict[str, list[str]] = defaultdict(list)
+    sem_urna: dict[str, list[str]] = defaultdict(list)
     for u in urnas:
-        if u.numero:
-            por_numero[u.numero].append(u.chave)
-    repetidas = sorted(
-        ((n, s) for n, s in por_numero.items() if len(s) > 1),
-        key=lambda p: -len(p[1]),
-    )
+        if not u.numero:
+            continue
+        alvo = por_numero if _tem_urna_eletronica(u) else sem_urna
+        alvo[u.numero].append(u.chave)
+
+    def repetidos(d: dict[str, list[str]]) -> list[tuple[str, list[str]]]:
+        return sorted(
+            ((n, s) for n, s in d.items() if len(s) > 1),
+            key=lambda p: -len(p[1]),
+        )
+
+    repetidas = repetidos(por_numero)
 
     tardias: list[Achado] = []
     if vespera is not None:
@@ -551,6 +582,7 @@ def equipamento(
     return AnaliseEquipamento(
         urnas_distintas=len(por_numero),
         repetidas=repetidas[:50],
+        repetidas_sem_urna=repetidos(sem_urna)[:50],
         carga_tardia=tardias[:200],
         lotes=len(lotes),
         maior_lote=max(lotes.values(), default=0),

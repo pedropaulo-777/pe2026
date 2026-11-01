@@ -1273,6 +1273,7 @@ def urna_do_pleito(
     amostra: list[urna_mod.Ponto] = []
     total = _urna_censo_vazio()
     onde_esta_a_urna: dict[str, str] = {}
+    sem_urna_eletronica = 0
     repetidas: list[dict] = []
     biometria_uf: list[dict] = []
     discrepantes: list = []
@@ -1333,8 +1334,11 @@ def urna_do_pleito(
 
         # Urna repetida e teste NACIONAL: o numero de serie e unico no pais, e
         # a mesma urna em dois estados seria o achado mais forte da bateria.
+        #
+        # Secao apurada por junta fica fora: ali nao houve urna eletronica e o
+        # numero e marcador compartilhado, nao serie. Contadas em separado.
         for u in urnas:
-            if u.numero:
+            if u.numero and urna_mod._tem_urna_eletronica(u):
                 visto = onde_esta_a_urna.get(u.numero)
                 if visto is None:
                     onde_esta_a_urna[u.numero] = u.chave
@@ -1342,6 +1346,8 @@ def urna_do_pleito(
                     repetidas.append(
                         {"urna": u.numero, "secoes": [visto, u.chave]}
                     )
+            elif u.numero:
+                sem_urna_eletronica += 1
             if u.flashcard:
                 lotes.add(u.flashcard)
 
@@ -1441,6 +1447,7 @@ def urna_do_pleito(
         "equipamento": {
             "urnas_distintas": len(onde_esta_a_urna),
             "repetidas": repetidas[:limite_achados],
+            "sem_urna_eletronica": sem_urna_eletronica,
             "lotes_de_flashcard": len(lotes),
             "carga_tardia": [
                 _achado_cru(a) for a in carga_tardia[:limite_achados]

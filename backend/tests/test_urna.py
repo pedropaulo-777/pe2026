@@ -390,3 +390,38 @@ def test_carga_tardia_tolera_fuso_de_um_lado_so():
     ] + [_urna(99, carga_em=datetime(2026, 10, 25, 6, 30))]
     e = mod.equipamento(urnas, vespera=vespera)
     assert [a.secao for a in e.carga_tardia] == [99]
+
+
+def test_secao_apurada_por_junta_nao_entra_no_teste_de_urna_repetida():
+    """Descoberto no 2o turno real, e a razao de o teste existir.
+
+    Vinte e cinco "urnas repetidas" apareceram, todas no exterior: um mesmo
+    numero em dezoito consulados de treze a cinquenta e dois eleitores. Os
+    boletins eram todos diferentes -- nao era dado duplicado. O que elas tinham
+    em comum era junta preenchida e horarios de urna vazios: secao contada a
+    mao, onde o numero e marcador e nao serie.
+    """
+    consulado = [
+        mod.Urna(
+            uf="ZZ", municipio=f"297{i:02d}", municipio_nome=f"CONSULADO {i}",
+            zona=1, secao=i, aptos=80, comparecimento=40,
+            votos_nominais=38, brancos=1, nulos=1,
+            por_candidato={"13": 20 + i, "22": 18 - i},
+            numero="1808076", junta=1, turma=1,
+            aberta_em=None, encerrada_em=None,
+        )
+        for i in range(6)
+    ]
+    e = mod.equipamento(consulado)
+    assert e.repetidas == []
+    assert len(e.repetidas_sem_urna) == 1
+    assert len(e.repetidas_sem_urna[0][1]) == 6
+
+
+def test_urna_eletronica_repetida_continua_sendo_achado():
+    """A excecao da junta nao pode engolir o teste que importa."""
+    urnas = [_urna(i) for i in range(5)]
+    urnas.append(_urna(50, numero=urnas[0].numero))
+    e = mod.equipamento(urnas)
+    assert len(e.repetidas) == 1
+    assert e.repetidas_sem_urna == []

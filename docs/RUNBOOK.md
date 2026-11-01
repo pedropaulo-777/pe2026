@@ -486,6 +486,91 @@ Isso dá aos detectores de anomalia uma noite de eleição real para rodar. Até
 aqui eles só tinham visto série sintética, que serve para não disparar com
 ruído e não serve para saber como se comportam diante da textura verdadeira.
 
+## Seções e auditoria de urna
+
+Dois carregadores, dois propósitos. `bu_abertos.py` agrega **por minuto** e
+reconstrói a curva de chegada da noite. `bu_secoes.py` guarda **a seção**, que
+é onde o voto é contado e o boletim é assinado — e, desde novembro de 2026,
+guarda também a identidade e a história do equipamento.
+
+```bash
+cd /home/pp/pe2026/backend
+./.venv/bin/python tools/bu_secoes.py --todas --eleicao 6257 --turno 1 \
+    --carimbo 051020261403
+./.venv/bin/python tools/bu_secoes.py --todas --eleicao 6258 --turno 2 \
+    --carimbo 261020260742
+```
+
+O **carimbo** não é derivável: vem do nome do arquivo no portal de dados
+abertos e muda a cada publicação. Para descobrir o do próximo pleito:
+
+```bash
+curl -s "https://dadosabertos.tse.jus.br/api/3/action/package_show?id=resultados-2026-boletim-de-urna" \
+  | grep -o 'bweb_[0-9]t_[A-Z][A-Z]_[0-9]\{12\}\.zip' | sort -u | head
+```
+
+Tamanhos medidos: o 1º turno soma **4,7 GB** comprimidos (SP sozinho, 1,4 GB),
+o 2º turno **dez vezes menos** — dois cargos em vez de cinco, mesmo número de
+seções, fração das linhas. O CSV é lido em fluxo de dentro do zip e cada zip é
+apagado assim que a UF entra no banco, então o pico de disco é o tamanho de um
+estado.
+
+### O que o boletim traz além da contagem
+
+Catorze colunas que mudam a classe de pergunta que o banco responde. A
+contagem responde "o número fecha?"; estas respondem "o caminho do dado foi o
+caminho normal?".
+
+| Coluna | O que é |
+|---|---|
+| `QT_ELEI_BIOM_SEM_HABILITACAO` | eleitores **com** biometria cadastrada que **não** foram habilitados por ela |
+| `CD_TIPO_URNA` | 1 apurada · 2 não apurada · 3 anulada e apurada em separado · 4 anulada · 5 não instalada |
+| `NR_URNA_EFETIVADA` | a urna que realmente funcionou, original ou de contingência |
+| `CD_CARGA_1/2` + `DT_CARGA_URNA_EFETIVADA` | código e data da carga |
+| `CD_FLASHCARD_URNA_EFETIVADA` | **código de lote, não número de série** — ver abaixo |
+| `DT_ABERTURA` / `DT_ENCERRAMENTO` | abertura e encerramento da urna |
+| `DT_EMISSAO_BU` / `DT_BU_RECEBIDO` | emissão do boletim e chegada à totalização |
+| `NR_JUNTA_APURADORA` / `NR_TURMA_APURADORA` | `-1` quando a seção não passou por apuração humana |
+| `DS_SECOES_AGREGADAS` | seções agregadas à mesma urna |
+| `NR_LOCAL_VOTACAO` | o prédio, que agrupa seções sob a mesma mesa |
+
+**O flashcard não identifica peça.** Medido no 2º turno: 499.205 seções para
+cerca de 10 mil códigos distintos, o mais comum repetido mais de cem vezes. Um
+teste de "flashcard duplicado" acusaria o país inteiro e não significaria
+nada. Ele entra como **agrupador de lote**, nunca como identificador.
+
+**O número da urna, sim, é único** — medido: tantas urnas distintas quantas
+seções. O teste de urna repetida é válido, e dar zero é resultado.
+
+### Rodar a bateria
+
+```bash
+./.venv/bin/python tools/auditoria_urna.py --eleicao 6258 --turno 2 \
+    --anterior 6257 --json /home/pp/pe2026/var/log/urna_2t.json
+```
+
+Imprime seis blocos: censo por tipo de urna, equipamento, biometria por decil,
+cronologia UF a UF, a janela da pausa de transmissão, e a biometria pareada
+entre turnos. `--anterior` liga o pareamento; sem ele, só o turno pedido.
+
+Na tela, é a seção 6 de `/auditoria`, servida por `/analise/urna` e
+`/analise/urna-pareada`.
+
+### Três decisões de método que valem lembrar
+
+1. **O encerramento nunca é comparado com hora fixa.** O relógio da urna é
+   local e o país tem quatro fusos; cada seção é comparada com a distribuição
+   da própria UF, o que torna a questão do fuso irrelevante em vez de
+   arriscada. Há teste para isso: `test_fuso_nao_gera_falso_positivo`.
+2. **A janela da pausa não é o silêncio, é o que veio depois dele.** Dentro do
+   silêncio não chegou nada; comparar com o vazio não mede coisa alguma. O
+   intervalo começa quando a transmissão volta e dura o mesmo tanto que ficou
+   parada.
+3. **A biometria contornada é comparada dentro do município** e, no teste
+   pareado, dentro da própria seção. Entre municípios a taxa varia por motivo
+   legítimo — digital gasta, população idosa, cadastro antigo — e um ranking
+   nacional acusaria o interior inteiro.
+
 ## 5. Durante a apuração
 
 A cada 15–20 minutos:
