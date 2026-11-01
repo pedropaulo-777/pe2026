@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy import types as sqltypes
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from painel.api import schemas
@@ -24,6 +25,7 @@ from painel.analise import pareado
 from painel.analise import urna as urna_mod
 from painel.config import get_settings
 from painel.db.models import (
+    AnaliseRun,
     MunicipioResultado,
     PaisResultado,
     CandidateResult,
@@ -1750,3 +1752,74 @@ def _fatia_entre(
 ) -> float | None:
     soma = sum(votos.get(n, 0) for n in finalistas)
     return votos.get(alvo, 0) / soma if soma > 0 else None
+
+
+#: Camadas que podem ser gravadas e servidas de `analise_runs`.
+CAMADAS = ("urna", "urna_pareada")
+
+
+def gravar_analise(
+    session: Session,
+    camada: str,
+    eleicao: int,
+    turno: int,
+    cargo: int,
+    resultado: dict,
+    *,
+    parametros: dict | None = None,
+    segundos: float | None = None,
+) -> None:
+    """Grava a execucao, substituindo a da mesma versao.
+
+    A chave inclui a versao do algoritmo: rodar de novo com versao nova cria
+    linha nova e preserva o que foi afirmado com a anterior.
+    """
+    versao = str(resultado.get("versao") or "sem-versao")
+    valores = {
+        "camada": camada, "versao": versao, "eleicao": eleicao,
+        "turno": turno, "cargo": cargo,
+        "parametros": parametros or {},
+        "resultado": resultado,
+        "segundos": segundos,
+    }
+    stmt = insert(AnaliseRun).values(**valores)
+    session.execute(
+        stmt.on_conflict_do_update(
+            constraint="uq_analise_run",
+            set_={
+                "resultado": stmt.excluded.resultado,
+                "parametros": stmt.excluded.parametros,
+                "segundos": stmt.excluded.segundos,
+                "criado_em": func.now(),
+            },
+        )
+    )
+
+
+def analise_gravada(
+    session: Session, camada: str, eleicao: int, turno: int, cargo: int
+) -> dict | None:
+    """A execucao mais recente desta camada, se existir.
+
+    Ordena por `criado_em` e nao por versao: comparar versao como texto daria
+    "urna-1.10.0" antes de "urna-1.9.0", e a mais recente e a que se quer.
+    """
+    linha = session.execute(
+        select(AnaliseRun)
+        .where(
+            AnaliseRun.camada == camada,
+            AnaliseRun.eleicao == eleicao,
+            AnaliseRun.turno == turno,
+            AnaliseRun.cargo == cargo,
+        )
+        .order_by(AnaliseRun.criado_em.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if linha is None:
+        return None
+    return {
+        **linha.resultado,
+        "gravado_em": linha.criado_em.isoformat(),
+        "segundos": float(linha.segundos) if linha.segundos is not None else None,
+        "ao_vivo": False,
+    }

@@ -502,3 +502,46 @@ class MunicipioResultado(Base):
         Index("ix_municipio_recorte", "eleicao", "turno", "cargo"),
         Index("ix_municipio_ibge", "codigo_ibge"),
     )
+
+
+class AnaliseRun(Base):
+    """Uma execucao de uma camada de analise, gravada com versao e parametros.
+
+    **Nao e cache, e registro.** A diferenca importa: cache se joga fora sem
+    perda, e aqui o que se grava e a afirmacao que o painel fez, com o
+    algoritmo e os parametros que a produziram. Rodar de novo com versao nova
+    cria linha nova em vez de apagar a antiga.
+
+    Existe tambem por um motivo prosaico: a bateria le meio milhao de secoes
+    UF a UF e leva minutos -- tempo que nenhuma pagina espera. O tempo medido
+    de cada execucao fica em `segundos`, para saber se ainda cabe rodar ao
+    vivo quando o volume crescer.
+    """
+
+    __tablename__ = "analise_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    #: Nome curto da camada: "urna", "urna_pareada", "forense", "pareado".
+    camada: Mapped[str] = mapped_column(String(32))
+    versao: Mapped[str] = mapped_column(String(32))
+
+    eleicao: Mapped[int] = mapped_column(Integer)
+    turno: Mapped[int] = mapped_column(Integer)
+    cargo: Mapped[int] = mapped_column(Integer)
+
+    parametros: Mapped[dict] = mapped_column(JSONB, default=dict)
+    resultado: Mapped[dict] = mapped_column(JSONB, default=dict)
+    #: Quanto a execucao levou, para saber se ainda cabe rodar ao vivo.
+    segundos: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "camada", "eleicao", "turno", "cargo", "versao",
+            name="uq_analise_run",
+        ),
+        Index("ix_analise_run_recorte", "camada", "eleicao", "turno", "cargo"),
+    )

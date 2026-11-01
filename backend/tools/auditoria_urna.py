@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +31,7 @@ from painel.api import queries
 from painel.db.session import session_scope
 
 LARGURA = 78
+logger = logging.getLogger("auditoria_urna")
 
 
 def titulo(texto: str) -> None:
@@ -197,6 +200,11 @@ def main() -> int:
         help="instantes no formato 'AAAA-MM-DD HH:MM'",
     )
     p.add_argument("--json", type=Path, default=None, help="grava o bruto aqui")
+    p.add_argument(
+        "--sem-gravar", action="store_true",
+        help="nao registra em analise_runs; a tela continua com o registro antigo",
+    )
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = p.parse_args()
 
     janela = (
@@ -204,17 +212,38 @@ def main() -> int:
     )
 
     with session_scope() as sessao:
+        comeco = time.monotonic()
         d = queries.urna_do_pleito(
             sessao, args.eleicao, args.turno, args.cargo, args.numero,
             janela_inicio=janela[0], janela_fim=janela[1],
         )
-        par = (
-            queries.urna_pareada(
+        gasto = time.monotonic() - comeco
+        if not args.sem_gravar and not args.janela:
+            queries.gravar_analise(
+                sessao, "urna", args.eleicao, args.turno, args.cargo, d,
+                parametros={"numero": args.numero}, segundos=round(gasto, 2),
+            )
+        logger.info("urna: %.1fs", gasto)
+
+        par = None
+        if args.anterior:
+            comeco = time.monotonic()
+            par = queries.urna_pareada(
                 sessao, args.cargo, args.eleicao, args.turno,
                 args.anterior, args.turno_anterior,
             )
-            if args.anterior else None
-        )
+            gasto = time.monotonic() - comeco
+            if not args.sem_gravar:
+                queries.gravar_analise(
+                    sessao, "urna_pareada", args.eleicao, args.turno,
+                    args.cargo, par,
+                    parametros={
+                        "eleicao_anterior": args.anterior,
+                        "turno_anterior": args.turno_anterior,
+                    },
+                    segundos=round(gasto, 2),
+                )
+            logger.info("pareado: %.1fs", gasto)
 
     imprimir(d)
     if par is not None:

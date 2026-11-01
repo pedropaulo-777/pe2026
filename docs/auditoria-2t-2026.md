@@ -235,8 +235,11 @@ credibilidade de tudo o mais que a auditoria afirma.
 
 ### Carga das urnas
 
+Todas as 499.205 seções têm data de carga registrada, de 15/09 a 25/10.
+
 | data | seções |
 |---|---|
+| 15/09 a 04/10 (preparação em massa) | 496.961 |
 | 12/10 a 23/10 | 1.530 |
 | 24/10 (véspera) | 709 |
 | **25/10 (dia do pleito)** | **5** |

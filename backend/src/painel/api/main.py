@@ -331,6 +331,7 @@ async def analise_urna(
     numero: str | None = Query(default=None),
     janela_inicio: datetime | None = Query(default=None),
     janela_fim: datetime | None = Query(default=None),
+    ao_vivo: bool = Query(default=False),
 ) -> dict:
     """Equipamento, biometria e cronologia de cada secao.
 
@@ -345,19 +346,28 @@ async def analise_urna(
     testa, com dado, a suspeita de que uma pausa na divulgacao teria servido
     para inserir resultado.
 
-    Exige a carga de secoes com os campos de urna
-    (`tools/bu_secoes.py`, a partir de novembro de 2026).
+    **Serve a execucao gravada**, de `analise_runs`, porque a bateria le meio
+    milhao de secoes UF a UF e leva minutos -- tempo que nenhuma pagina
+    espera. `ao_vivo=true` recalcula, e so faz sentido fora da tela. Pedir
+    janela tambem forca o calculo, porque a gravada tem a janela dela.
+
+    Exige a carga de secoes com os campos de urna (`tools/bu_secoes.py`) e a
+    gravacao da analise (`tools/auditoria_urna.py`).
     """
     padrao_eleicao, padrao_cargo = _contexto()
-    return queries.urna_do_pleito(
-        session,
-        eleicao or padrao_eleicao,
-        turno,
-        cargo or padrao_cargo,
-        numero,
-        janela_inicio=janela_inicio,
-        janela_fim=janela_fim,
-    )
+    ele, carg = eleicao or padrao_eleicao, cargo or padrao_cargo
+    pediu_janela = janela_inicio is not None or janela_fim is not None
+    if not ao_vivo and not pediu_janela:
+        gravada = queries.analise_gravada(session, "urna", ele, turno, carg)
+        if gravada is not None:
+            return gravada
+    return {
+        **queries.urna_do_pleito(
+            session, ele, turno, carg, numero,
+            janela_inicio=janela_inicio, janela_fim=janela_fim,
+        ),
+        "ao_vivo": True,
+    }
 
 
 @app.get("/analise/urna-pareada", tags=["analise"])
@@ -368,6 +378,7 @@ async def analise_urna_pareada(
     eleicao_anterior: int = Query(...),
     turno_anterior: int = Query(default=1),
     cargo: int | None = Query(default=None),
+    ao_vivo: bool = Query(default=False),
 ) -> dict:
     """Biometria contornada pareada entre dois turnos, secao a secao.
 
@@ -377,17 +388,25 @@ async def analise_urna_pareada(
     teste nacional. Pergunta se as secoes onde a conferencia de identidade
     passou a ser mais contornada sao as secoes onde o voto mais andou.
 
-    Exige a carga de secoes com os campos de urna nos DOIS pleitos.
+    **Serve a execucao gravada**, pelo mesmo motivo do endpoint de urna.
+
+    Exige a carga de secoes com os campos de urna nos DOIS pleitos e a
+    gravacao da analise (`tools/auditoria_urna.py --anterior`).
     """
     padrao_eleicao, padrao_cargo = _contexto()
-    return queries.urna_pareada(
-        session,
-        cargo or padrao_cargo,
-        eleicao or padrao_eleicao,
-        turno,
-        eleicao_anterior,
-        turno_anterior,
-    )
+    ele, carg = eleicao or padrao_eleicao, cargo or padrao_cargo
+    if not ao_vivo:
+        gravada = queries.analise_gravada(
+            session, "urna_pareada", ele, turno, carg
+        )
+        if gravada is not None:
+            return gravada
+    return {
+        **queries.urna_pareada(
+            session, carg, ele, turno, eleicao_anterior, turno_anterior
+        ),
+        "ao_vivo": True,
+    }
 
 
 @app.get("/analise/boletins", tags=["analise"])
