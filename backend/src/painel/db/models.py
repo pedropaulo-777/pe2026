@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -380,6 +381,62 @@ class SecaoResultado(Base):
     recebido_em: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    # --- identidade e historia do equipamento ------------------------------
+    #
+    # O boletim nao traz so o resultado: traz a urna que o produziu, quando
+    # ela foi carregada, aberta, encerrada, e quando o boletim saiu e chegou.
+    # Sao estas colunas, e nao a contagem, que respondem se o caminho do dado
+    # foi o caminho normal.
+
+    #: Codigo do local de votacao. Agrupa secoes sob o mesmo teto, que e a
+    #: unidade onde uma mesa receptora opera -- granularidade entre a secao e
+    #: o municipio, e a escala em que uma anomalia de mesa apareceria.
+    local: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    #: 1 apurada, 2 nao apurada, 3 anulada e apurada em separado, 4 anulada,
+    #: 5 nao instalada. Qualquer valor diferente de 1 e uma secao cujo voto
+    #: nao entrou no total pelo caminho ordinario.
+    tipo_urna: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    #: Eleitores COM biometria cadastrada que nao foram habilitados por ela.
+    #: Definicao do TSE, literal. Nao mede fraude: mede quantas vezes a
+    #: conferencia biometrica falhou e a liberacao veio por outro meio.
+    biometria_sem_habilitacao: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    #: Abstencoes como o TSE publica. Guardadas em vez de derivadas de
+    #: `aptos - comparecimento` justamente para poder conferir uma contra a
+    #: outra: divergencia aqui e defeito no dado, nao arredondamento.
+    abstencoes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    #: Urna efetivada: a que realmente funcionou, original ou de contingencia.
+    urna: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Carga original, as duas metades do codigo concatenadas.
+    carga: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    flashcard: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    carga_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    aberta_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    encerrada_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    emitido_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    #: Junta e turma apuradora. -1 nos dois significa que a secao nao passou
+    #: por apuracao humana; qualquer outro valor significa que passou.
+    junta: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    turma: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    #: Secoes agregadas a esta urna, como o TSE lista ("10 / 114 / 117").
+    agregadas: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(

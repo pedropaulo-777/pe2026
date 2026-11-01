@@ -6,6 +6,19 @@ boletim e assinado, e sem a qual metade dos testes de auditoria nao existe:
 cauda do comparecimento, secao com mais voto que eleitor, margem implausivel,
 concentracao geografica de uma anomalia. A divulgacao para no municipio.
 
+## O que vem alem da contagem
+
+O boletim traz tambem a identidade do equipamento e a historia dele: numero
+da urna efetivada, codigo da carga, flashcard, e os instantes de carga,
+abertura, encerramento, emissao e recebimento. Traz ainda o tipo de urna
+(apurada, nao apurada, anulada, nao instalada), a junta apuradora, as secoes
+agregadas, e a quantidade de eleitores **com biometria cadastrada que nao
+foram habilitados por ela**.
+
+Isso muda a classe de pergunta que o banco responde. A contagem responde "o
+numero fecha?". Estas colunas respondem "o caminho do dado foi o caminho
+normal?" -- e e a segunda pergunta que uma auditoria precisa fazer.
+
 ## Por que em fluxo, e por que apagando
 
 Os 28 pacotes somam 4,7 GB comprimidos e varias dezenas descompactados. A VM
@@ -75,11 +88,10 @@ NOMINAL, BRANCO, NULO = "1", "2", "3"
 #: Linhas acumuladas antes de cada gravacao.
 #:
 #: O teto nao e de memoria, e do protocolo: o Postgres aceita no maximo 65535
-#: parametros por comando, e cada secao ocupa 15 colunas. 5000 linhas davam
-#: 75 mil parametros e o INSERT era recusado -- so nao quebrou em RR e ZZ
-#: porque as duas tem menos de 4369 secoes e nunca chegaram a encher o lote.
-#: 2000 deixa folga para a tabela ganhar coluna sem voltar a estourar.
-LOTE = 2_000
+#: parametros por comando. Cada secao ocupava 15 colunas e agora ocupa 29,
+#: com a identidade da urna -- 2000 linhas passariam de 58 mil parametros e
+#: sobraria pouco para a proxima coluna. 1500 recoloca a folga.
+LOTE = 1_500
 
 
 def url_zip(uf: str, turno: int, carimbo: str) -> str:
@@ -127,6 +139,56 @@ def _instante(valor: str) -> datetime | None:
         return None
 
 
+def _inteiro(valor: str) -> int | None:
+    """Converte, tolerando o vazio e o `#NULO#` que o TSE usa como ausencia."""
+    valor = (valor or "").strip()
+    if not valor or valor == "#NULO#":
+        return None
+    try:
+        return int(valor)
+    except ValueError:
+        return None
+
+
+def _texto(valor: str, limite: int) -> str | None:
+    valor = (valor or "").strip()
+    if not valor or valor == "#NULO#":
+        return None
+    return valor[:limite]
+
+
+#: Campos que descrevem a secao, nao o votavel: repetem-se identicos em todas
+#: as linhas da mesma urna, e por isso sao lidos uma vez, na primeira delas.
+#: A chave e a coluna no banco; o valor, como extrair da linha do CSV.
+DA_SECAO: dict[str, object] = {
+    "municipio_nome": lambda l: (l.get("NM_MUNICIPIO") or "")[:128],
+    "turno": lambda l: int(l["NR_TURNO"]),
+    "aptos": lambda l: int(l["QT_APTOS"] or 0),
+    "comparecimento": lambda l: int(l["QT_COMPARECIMENTO"] or 0),
+    "abstencoes": lambda l: _inteiro(l.get("QT_ABSTENCOES", "")),
+    "recebido_em": lambda l: _instante(l.get("DT_BU_RECEBIDO", "")),
+    "local": lambda l: _inteiro(l.get("NR_LOCAL_VOTACAO", "")),
+    "tipo_urna": lambda l: _inteiro(l.get("CD_TIPO_URNA", "")),
+    "biometria_sem_habilitacao": lambda l: _inteiro(
+        l.get("QT_ELEI_BIOM_SEM_HABILITACAO", "")
+    ),
+    "urna": lambda l: _texto(l.get("NR_URNA_EFETIVADA", ""), 16),
+    "carga": lambda l: _texto(
+        (l.get("CD_CARGA_1_URNA_EFETIVADA") or "")
+        + (l.get("CD_CARGA_2_URNA_EFETIVADA") or ""),
+        32,
+    ),
+    "flashcard": lambda l: _texto(l.get("CD_FLASHCARD_URNA_EFETIVADA", ""), 32),
+    "carga_em": lambda l: _instante(l.get("DT_CARGA_URNA_EFETIVADA", "")),
+    "aberta_em": lambda l: _instante(l.get("DT_ABERTURA", "")),
+    "encerrada_em": lambda l: _instante(l.get("DT_ENCERRAMENTO", "")),
+    "emitido_em": lambda l: _instante(l.get("DT_EMISSAO_BU", "")),
+    "junta": lambda l: _inteiro(l.get("NR_JUNTA_APURADORA", "")),
+    "turma": lambda l: _inteiro(l.get("NR_TURMA_APURADORA", "")),
+    "agregadas": lambda l: _texto(l.get("DS_SECOES_AGREGADAS", ""), 256),
+}
+
+
 def secoes(caminho: Path, cargo: str):
     """Gera uma linha por secao, lendo o CSV de dentro do zip em fluxo.
 
@@ -136,9 +198,8 @@ def secoes(caminho: Path, cargo: str):
     """
     acumulado: dict[tuple, dict] = defaultdict(
         lambda: {
-            "aptos": 0, "comparecimento": 0, "nominais": 0,
-            "brancos": 0, "nulos": 0, "por_candidato": defaultdict(int),
-            "recebido_em": None, "municipio_nome": "", "turno": 1,
+            "nominais": 0, "brancos": 0, "nulos": 0,
+            "por_candidato": defaultdict(int), "secao_lida": False,
         }
     )
     with zipfile.ZipFile(caminho) as z:
@@ -157,12 +218,10 @@ def secoes(caminho: Path, cargo: str):
                     int(linha["NR_SECAO"]),
                 )
                 alvo = acumulado[chave]
-                if not alvo["municipio_nome"]:
-                    alvo["municipio_nome"] = (linha.get("NM_MUNICIPIO") or "")[:128]
-                    alvo["aptos"] = int(linha["QT_APTOS"] or 0)
-                    alvo["comparecimento"] = int(linha["QT_COMPARECIMENTO"] or 0)
-                    alvo["recebido_em"] = _instante(linha.get("DT_BU_RECEBIDO", ""))
-                    alvo["turno"] = int(linha["NR_TURNO"])
+                if not alvo["secao_lida"]:
+                    alvo["secao_lida"] = True
+                    for coluna, extrair in DA_SECAO.items():
+                        alvo[coluna] = extrair(linha)
 
                 votos = int(linha["QT_VOTOS"] or 0)
                 tipo = linha["CD_TIPO_VOTAVEL"]
@@ -177,12 +236,10 @@ def secoes(caminho: Path, cargo: str):
     for (uf, municipio, zona, secao), v in acumulado.items():
         yield {
             "uf": uf, "municipio": municipio, "zona": zona, "secao": secao,
-            "municipio_nome": v["municipio_nome"],
-            "aptos": v["aptos"], "comparecimento": v["comparecimento"],
             "votos_nominais": v["nominais"], "brancos": v["brancos"],
             "nulos": v["nulos"],
             "por_candidato": dict(v["por_candidato"]),
-            "recebido_em": v["recebido_em"], "turno": v["turno"],
+            **{coluna: v[coluna] for coluna in DA_SECAO},
         }
 
 
@@ -196,16 +253,16 @@ def gravar(sessao, eleicao: int, cargo: int, linhas: list[dict]) -> None:
         for l in linhas
     ]
     stmt = insert(SecaoResultado).values(valores)
+    #: Tudo menos a propria chave. Recarregar uma UF substitui a carga antiga
+    #: inteira -- incluindo as colunas de urna, que na carga do 1o turno
+    #: entraram nulas e so se preenchem numa releitura.
+    atualizaveis = (
+        "votos_nominais", "brancos", "nulos", "por_candidato", *DA_SECAO
+    )
     sessao.execute(
         stmt.on_conflict_do_update(
             constraint="uq_secao_resultado",
-            set_={
-                c: stmt.excluded[c]
-                for c in (
-                    "municipio_nome", "aptos", "comparecimento", "votos_nominais",
-                    "brancos", "nulos", "por_candidato", "recebido_em",
-                )
-            },
+            set_={c: stmt.excluded[c] for c in atualizaveis if c != "turno"},
         )
     )
 
