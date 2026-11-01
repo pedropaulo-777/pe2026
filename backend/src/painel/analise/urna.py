@@ -97,9 +97,14 @@ TIPO_URNA = {
 SEM_JUNTA = -1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Urna:
-    """Uma secao com o equipamento que a atendeu e os horarios dela."""
+    """Uma secao com o equipamento que a atendeu e os horarios dela.
+
+    `slots=True` nao e enfeite: sao meio milhao de instancias por pleito, e o
+    `__dict__` de cada uma custaria algumas centenas de MB numa VM de 2 GB
+    que tambem roda o Postgres.
+    """
 
     uf: str
     municipio: str
@@ -235,6 +240,24 @@ def censo(urnas: Sequence[Urna]) -> Censo:
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class Ponto:
+    """Uma secao reduzida ao par (taxa, voto), para o teste nacional.
+
+    Existe por memoria. O teste de decis e a correlacao precisam de TODAS as
+    secoes do pais ordenadas juntas, mas nao precisam do resto do objeto:
+    cinco numeros por secao em vez de vinte e seis campos e um dicionario. A
+    camada de API acumula estes pontos UF a UF e chama `decis_de` e
+    `correlacao_de` no fim, sem nunca ter o pais inteiro em `Urna`.
+    """
+
+    taxa: float
+    fatia: float
+    nominais: int
+    do_vencedor: int
+    comparecimento: int
+
+
 @dataclass(frozen=True)
 class Decil:
     """Uma fatia de dez por cento das secoes, ordenadas pela taxa."""
@@ -245,6 +268,67 @@ class Decil:
     secoes: int
     comparecimento: int
     fatia_vencedor: float
+
+
+def pontos(
+    urnas: Sequence[Urna],
+    vencedor: str,
+    *,
+    minimo_comparecimento: int = MINIMO_COMPARECIMENTO,
+) -> list[Ponto]:
+    """Reduz as secoes utilizaveis ao par (taxa de biometria, voto)."""
+    return [
+        Ponto(
+            taxa=u.taxa_biometria or 0.0,
+            fatia=u.fatia(vencedor),
+            nominais=u.votos_nominais,
+            do_vencedor=u.por_candidato.get(vencedor, 0),
+            comparecimento=u.comparecimento,
+        )
+        for u in urnas
+        if u.taxa_biometria is not None
+        and u.comparecimento >= minimo_comparecimento
+        and u.votos_nominais > 0
+    ]
+
+
+def correlacao_de(amostra: Sequence[Ponto]) -> float:
+    return pearson([p.taxa for p in amostra], [p.fatia for p in amostra])
+
+
+def decis_de(amostra: Sequence[Ponto]) -> list[Decil]:
+    """Ordena pela taxa e compara a votacao de cada decimo.
+
+    E a forma mais direta de responder a pergunta: as secoes onde a identidade
+    foi menos conferida votaram diferente? A tabela mostra, nao argumenta.
+
+    A fatia de cada decil e ponderada pelos votos, nao pela media das fatias
+    das secoes: secao de 40 votos e secao de 400 nao contam igual para o
+    resultado, e e do resultado que se trata.
+    """
+    ordenada = sorted(amostra, key=lambda p: p.taxa)
+    n = len(ordenada)
+    if n < 10:
+        return []
+
+    saida: list[Decil] = []
+    for i in range(10):
+        corte = ordenada[n * i // 10 : n * (i + 1) // 10]
+        if not corte:
+            continue
+        nominais = sum(p.nominais for p in corte)
+        do_vencedor = sum(p.do_vencedor for p in corte)
+        saida.append(
+            Decil(
+                ordem=i + 1,
+                taxa_minima=corte[0].taxa,
+                taxa_maxima=corte[-1].taxa,
+                secoes=len(corte),
+                comparecimento=sum(p.comparecimento for p in corte),
+                fatia_vencedor=do_vencedor / nominais if nominais else 0.0,
+            )
+        )
+    return saida
 
 
 @dataclass(frozen=True)
@@ -331,29 +415,28 @@ def biometria(
             0, 0.0, 0.0, {}, impossiveis, [], 0.0, {}, []
         )
 
+    amostra = pontos(uteis, vencedor, minimo_comparecimento=0)
     soma_bio = sum(u.biometria_sem_habilitacao or 0 for u in uteis)
     soma_comp = sum(u.comparecimento for u in uteis)
-    taxas = [u.taxa_biometria or 0.0 for u in uteis]
-    fatias = [u.fatia(vencedor) for u in uteis]
 
-    por_uf: dict[str, list[float]] = defaultdict(list)
-    fatia_uf: dict[str, list[float]] = defaultdict(list)
-    for u, t, f in zip(uteis, taxas, fatias):
-        por_uf[u.uf].append(t)
-        fatia_uf[u.uf].append(f)
+    por_uf: dict[str, list[Ponto]] = defaultdict(list)
+    for u, p in zip(uteis, amostra):
+        por_uf[u.uf].append(p)
 
     return AnaliseBiometria(
         secoes_consideradas=len(uteis),
         taxa_nacional=soma_bio / soma_comp if soma_comp else 0.0,
-        taxa_mediana=mediana(taxas),
-        por_uf={uf: mediana(v) for uf, v in sorted(por_uf.items())},
+        taxa_mediana=mediana([p.taxa for p in amostra]),
+        por_uf={
+            uf: mediana([p.taxa for p in v]) for uf, v in sorted(por_uf.items())
+        },
         impossiveis=impossiveis,
         discrepantes=_discrepantes_no_municipio(uteis),
-        correlacao=pearson(taxas, fatias),
+        correlacao=correlacao_de(amostra),
         correlacao_por_uf={
-            uf: pearson(por_uf[uf], fatia_uf[uf]) for uf in sorted(por_uf)
+            uf: correlacao_de(v) for uf, v in sorted(por_uf.items())
         },
-        decis=_decis(uteis, vencedor),
+        decis=decis_de(amostra),
     )
 
 
@@ -394,37 +477,6 @@ def _discrepantes_no_municipio(urnas: Sequence[Urna]) -> list[Achado]:
             )
     achados.sort(key=lambda a: -a.escore)
     return achados
-
-
-def _decis(urnas: Sequence[Urna], vencedor: str) -> list[Decil]:
-    """Ordena as secoes pela taxa e compara a votacao de cada decimo.
-
-    E a forma mais direta de responder a pergunta: as secoes onde a identidade
-    foi menos conferida votaram diferente? A tabela mostra, nao argumenta.
-    """
-    ordenadas = sorted(urnas, key=lambda u: u.taxa_biometria or 0.0)
-    n = len(ordenadas)
-    if n < 10:
-        return []
-
-    saida: list[Decil] = []
-    for i in range(10):
-        corte = ordenadas[n * i // 10 : n * (i + 1) // 10]
-        if not corte:
-            continue
-        nominais = sum(u.votos_nominais for u in corte)
-        do_vencedor = sum(u.por_candidato.get(vencedor, 0) for u in corte)
-        saida.append(
-            Decil(
-                ordem=i + 1,
-                taxa_minima=corte[0].taxa_biometria or 0.0,
-                taxa_maxima=corte[-1].taxa_biometria or 0.0,
-                secoes=len(corte),
-                comparecimento=sum(u.comparecimento for u in corte),
-                fatia_vencedor=do_vencedor / nominais if nominais else 0.0,
-            )
-        )
-    return saida
 
 
 # ---------------------------------------------------------------------------
