@@ -1382,7 +1382,7 @@ def urna_do_pleito(
     # chegou LOGO DEPOIS que a transmissao voltou, pelo mesmo tanto de tempo
     # que ela ficou parada. Essa e a pergunta auditavel: o lote que voltou
     # veio diferente do resto?
-    pausa = _maior_silencio(sorted(chegada))
+    pausa = _maior_silencio(sorted(chegada.items()))
     if janela_inicio is None and janela_fim is None and pausa is not None:
         janela_inicio, janela_fim = pausa
         dentro, fora = _janela_em_sql(

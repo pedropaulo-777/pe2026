@@ -3,7 +3,11 @@
 import { motion, type Variants } from "framer-motion";
 import { useMemo } from "react";
 
-import type { AchadoUrna, UrnaResposta } from "@/lib/api";
+import type {
+  AchadoUrna,
+  UrnaPareadaResposta,
+  UrnaResposta,
+} from "@/lib/api";
 import { inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { useMovimentoReduzido } from "@/hooks/useMovimentoReduzido";
@@ -519,6 +523,213 @@ function Achados({ d }: { d: UrnaResposta }) {
           </ul>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Biometria pareada: a mesma seção nos dois turnos.
+ *
+ * ## Por que este é o teste forte desta seção
+ *
+ * A taxa de biometria contornada varia muito entre lugares por motivo
+ * legítimo — digital gasta de trabalho manual, população idosa, cadastro
+ * antigo, lote de equipamento pior. Comparar bairros distantes mistura tudo
+ * isso com o que se quer medir, e é por isso que a correlação nacional é um
+ * teste fraco por construção.
+ *
+ * A mesma seção, nos dois turnos, tem a mesma população e a mesma digital,
+ * quinze dias depois. Pareando, a variação estrutural cancela.
+ *
+ * As barras são divergentes em torno do zero porque a grandeza do eixo é um
+ * deslocamento com sinal: para cima o candidato ganhou, para baixo perdeu.
+ */
+export function UrnaPareada({ d }: { d: UrnaPareadaResposta }) {
+  const { reduzido } = useMovimentoReduzido();
+
+  if (!d.disponivel) {
+    return (
+      <p className="border border-[var(--borda)] p-3 text-[11px] leading-snug text-[var(--texto-fraco)]">
+        Exige as seções dos dois turnos com os campos de urna
+        {d.motivo ? ` — ${d.motivo}` : ""}. Rode
+        <span className="mx-1 font-mono">tools/bu_secoes.py</span>
+        para o turno que faltar.
+      </p>
+    );
+  }
+
+  const decis = d.decis ?? [];
+  const alvo = d.alvo ?? "";
+  const cor = corCandidato(alvo).cor;
+  const extremo = Math.max(
+    ...decis.map((x) => Math.abs(x.delta_fatia)),
+    0.001,
+  );
+  const altura = 160;
+  const meio = altura / 2;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid gap-2 md:grid-cols-4">
+        <Cartao
+          titulo="Seções pareadas"
+          valor={inteiro(d.utilizaveis ?? 0)}
+          nota={`${inteiro(d.secoes_sem_par ?? 0)} sem par · ${inteiro(d.secoes_sem_biometria ?? 0)} sem biometria`}
+          neutro
+        />
+        <Cartao
+          titulo="Taxa de biometria contornada"
+          valor={`${pct(d.taxa_1 ?? 0, 2)} → ${pct(d.taxa_2 ?? 0, 2)}`}
+          nota={`variação mediana por seção ${pp(d.delta_taxa_mediano ?? 0)}`}
+          neutro
+        />
+        <Cartao
+          titulo="Correlação com o deslocamento"
+          valor={(d.correlacao ?? 0).toLocaleString("pt-BR", {
+            minimumFractionDigits: 3,
+            maximumFractionDigits: 3,
+          })}
+          nota="r perto de 0 significa que a porta não moveu voto"
+          ok={Math.abs(d.correlacao ?? 0) < 0.3}
+        />
+        <Cartao
+          titulo="Décimo 10 menos décimo 1"
+          valor={pp(d.amplitude_entre_decis ?? 0)}
+          nota={`deslocamento mediano geral ${pp(d.delta_fatia_mediano ?? 0)}`}
+          ok={Math.abs(d.amplitude_entre_decis ?? 0) < 0.01}
+        />
+      </div>
+
+      <div className="border border-[var(--borda)] p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto)]">
+          Deslocamento do voto por décimo de aumento da biometria contornada
+        </p>
+        <p className="mt-0.5 text-[10px] leading-snug text-[var(--texto-fraco)]">
+          Seções ordenadas pelo quanto a conferência de identidade passou a
+          falhar mais do 1º para o 2º turno. A altura é o quanto a fatia de{" "}
+          {nomeExibicao(alvo, alvo)} entre os dois finalistas andou naquele
+          décimo, ponderada pelos votos.
+        </p>
+
+        <div
+          className="relative mt-3 flex items-stretch gap-1"
+          style={{ height: altura }}
+        >
+          <div
+            className="absolute inset-x-0 border-t border-[var(--texto-fraco)]"
+            style={{ top: meio }}
+          />
+          {decis.map((x) => {
+            const h = (Math.abs(x.delta_fatia) / extremo) * (meio - 10);
+            const positivo = x.delta_fatia >= 0;
+            return (
+              <div
+                key={x.ordem}
+                className="relative flex-1"
+                title={
+                  `Décimo ${x.ordem} · biometria ${pp(x.delta_taxa_minimo)} a ` +
+                  `${pp(x.delta_taxa_maximo)} · ${inteiro(x.secoes)} seções · ` +
+                  `${inteiro(x.votos)} votos · voto ${pp(x.delta_fatia)}`
+                }
+              >
+                <div
+                  className="absolute inset-x-0"
+                  style={{
+                    height: h,
+                    top: positivo ? meio - h : meio,
+                    background: positivo ? cor : "var(--texto-fraco)",
+                    opacity: 0.85,
+                    transition: reduzido ? undefined : "height 400ms",
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-1 flex gap-1 text-center font-mono text-[9px] text-[var(--texto-fraco)]">
+          {decis.map((x) => (
+            <span key={x.ordem} className="flex-1">
+              {x.ordem}
+            </span>
+          ))}
+        </div>
+
+        <p className="mt-2 text-[11px] leading-snug text-[var(--texto-fraco)]">
+          {d.leitura}
+        </p>
+      </div>
+
+      {(d.discrepantes?.length ?? 0) > 0 && (
+        <div className="border border-[var(--borda)] p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto)]">
+            Seções com as duas grandezas subindo ·{" "}
+            {inteiro(d.discrepantes_total ?? 0)}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-snug text-[var(--texto-fraco)]">
+            Marcadas só quando a biometria contornada sobe fora da curva da UF
+            <strong className="text-[var(--texto)]"> e </strong>o voto anda na
+            mesma direção. Biometria em alta sem deslocamento é mesa que teve
+            mais trabalho, não achado.
+          </p>
+          <ul className="mt-2 flex flex-col gap-1">
+            {(d.discrepantes ?? []).slice(0, 12).map((a) => (
+              <li
+                key={a.chave}
+                className="flex flex-wrap items-baseline gap-x-2 border-t border-[var(--borda)] pt-1 text-[11px]"
+              >
+                <span className="font-mono text-[var(--texto)]">
+                  {a.uf} · {a.municipio} · z{a.zona} s{a.secao}
+                </span>
+                <span className="text-[var(--texto-fraco)]">{a.detalhe}</span>
+                <span className="ml-auto font-mono text-[10px] text-[var(--texto-fraco)]">
+                  z{" "}
+                  {a.escore.toLocaleString("pt-BR", {
+                    maximumFractionDigits: 1,
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Cartão de veredicto, com as três cores do resto da auditoria. */
+function Cartao({
+  titulo,
+  valor,
+  nota,
+  ok,
+  neutro,
+}: {
+  titulo: string;
+  valor: string;
+  nota: string;
+  ok?: boolean;
+  neutro?: boolean;
+}) {
+  return (
+    <div className="border border-[var(--borda)] p-3">
+      <p className="text-[11px] leading-snug text-[var(--texto-fraco)]">
+        {titulo}
+      </p>
+      <p
+        className="mt-1.5 font-mono text-[17px] font-bold leading-none"
+        style={{
+          color: neutro
+            ? "var(--texto)"
+            : ok
+              ? "var(--verde-claro)"
+              : "var(--vermelho)",
+        }}
+      >
+        {valor}
+      </p>
+      <p className="mt-1 text-[10px] leading-snug text-[var(--texto-fraco)]">
+        {nota}
+      </p>
     </div>
   );
 }
