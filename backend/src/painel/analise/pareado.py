@@ -42,6 +42,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from painel.analise import robusto
+
 VERSAO = "pareado-1.0.0"
 
 #: Escore robusto a partir do qual um município é marcado. Iglewicz e
@@ -121,42 +123,11 @@ class Achado:
     parametros: dict = field(default_factory=dict)
 
 
-def _mediana(v: Sequence[float]) -> float:
-    s = sorted(v)
-    n = len(s)
-    if n == 0:
-        return 0.0
-    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
-
-
-def _mediana_e_mad(v: Sequence[float]) -> tuple[float, float]:
-    m = _mediana(v)
-    return m, _mediana([abs(x - m) for x in v])
-
-
-def _escore(x: float, mediana: float, mad: float) -> float:
-    """Escore robusto modificado. MAD zero cai no desvio padrão.
-
-    MAD zero acontece quando mais da metade das unidades tem exatamente o
-    mesmo valor. Devolver infinito ali marcaria todo o resto como desvio; o
-    desvio padrão é pior estimador mas não quebra.
-    """
-    if mad > 0:
-        return 0.6745 * (x - mediana) / mad
-    n = 0
-    return 0.0 if n == 0 else 0.0
-
-
-def _escore_com_sigma(x: float, valores: Sequence[float]) -> float:
-    mediana, mad = _mediana_e_mad(valores)
-    if mad > 0:
-        return 0.6745 * (x - mediana) / mad
-    media = sum(valores) / len(valores) if valores else 0.0
-    var = (
-        sum((v - media) ** 2 for v in valores) / len(valores) if valores else 0.0
-    )
-    dp = math.sqrt(var)
-    return (x - media) / dp if dp > 0 else 0.0
+#: Mediana, MAD e escore moram em `robusto`, compartilhados com a camada de
+#: urna. Ficam aqui sob os nomes antigos para não mexer no resto do módulo.
+_mediana = robusto.mediana
+_mediana_e_mad = robusto.mediana_e_mad
+_escore_com_sigma = robusto.escore_com_sigma
 
 
 def _classe(z: float) -> str | None:

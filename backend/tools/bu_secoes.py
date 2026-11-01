@@ -21,11 +21,16 @@ normal?" -- e e a segunda pergunta que uma auditoria precisa fazer.
 
 ## Por que em fluxo, e por que apagando
 
-Os 28 pacotes somam 4,7 GB comprimidos e varias dezenas descompactados. A VM
-tem 1 GB de RAM e 26 GB livres. Extrair nao e uma opcao mais lenta, e uma
-opcao que nao cabe: o CSV e lido de dentro do zip sem extrair, uma linha por
-vez, e cada zip e apagado assim que a UF entra no banco. Pico de disco e o
-tamanho de um estado, nao o dos vinte e oito.
+Os 28 pacotes do 1o turno somam 4,7 GB comprimidos -- Sao Paulo sozinho tem
+1,4 GB --, e varias dezenas descompactados. A VM tem 2 GB de RAM e 25 GB
+livres. Extrair nao e uma opcao mais lenta, e uma opcao que nao cabe: o CSV e
+lido de dentro do zip sem extrair, uma linha por vez, e cada zip e apagado
+assim que a UF entra no banco. Pico de disco e o tamanho de um estado, nao o
+dos vinte e oito.
+
+O 2o turno e dez vezes menor -- 28 MB em Sao Paulo, medido -- porque tem dois
+cargos em vez de cinco, e nao cinquenta e tantos candidatos a deputado. Mesmo
+numero de secoes, uma fracao das linhas.
 
 O acumulado em memoria e por UF, nunca nacional. Sao Paulo tem ~90 mil
 secoes, que cabem; o Brasil inteiro em memoria, nao.

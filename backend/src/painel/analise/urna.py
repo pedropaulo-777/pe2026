@@ -1,0 +1,685 @@
+"""Auditoria do equipamento e do caminho do dado, secao por secao.
+
+As outras camadas perguntam se o numero fecha. Esta pergunta outra coisa: se
+o dado chegou pelo caminho normal. O boletim de urna responde isso porque
+traz, junto da contagem, a identidade da urna que a produziu, a carga que ela
+recebeu, os instantes em que foi aberta e encerrada, quando o boletim saiu e
+quando chegou -- e quantos eleitores com biometria cadastrada **nao** foram
+habilitados por ela.
+
+## Os testes, e o que cada um procura
+
+1. **Censo** (`censo`). Quantas secoes em cada tipo de urna (apurada, nao
+   apurada, anulada, nao instalada), quantas passaram por junta apuradora,
+   quantas tem secao agregada. Nao e estatistica, e contagem -- mas e a
+   contagem que delimita por onde a manipulacao poderia ter entrado sem
+   aparecer na aritmetica. Secao anulada e secao apurada por junta sao os dois
+   pontos onde a lei admite intervencao humana no resultado.
+
+2. **Biometria** (`biometria`). A coluna
+   `QT_ELEI_BIOM_SEM_HABILITACAO` conta, por secao, os eleitores que tinham
+   biometria cadastrada e **nao** foram liberados por ela -- a conferencia
+   falhou e a liberacao veio por outro meio, tipicamente o presidente da mesa.
+   Nao mede fraude: mede quantas vezes a conferencia de identidade foi
+   contornada, legalmente. A pergunta auditavel e se as secoes onde ela foi
+   mais contornada votaram diferente das outras. Se votaram igual, a hipotese
+   de uso dessa porta para inserir voto morre ali.
+
+3. **Equipamento** (`equipamento`). A mesma urna aparecendo em duas secoes,
+   ou carga datada depois da vespera do pleito. A primeira e impossibilidade
+   fisica; a segunda, anomalia de procedimento.
+
+4. **Cronologia** (`cronologia`). Encerramento fora da hora da propria UF,
+   demora entre encerrar e emitir o boletim, demora entre emitir e chegar a
+   totalizacao. E aqui que uma pausa na divulgacao deixa de ser rumor e passa
+   a ser medida: cada secao tem o seu proprio horario de chegada.
+
+5. **Janela** (`janela`). Dado um intervalo, separa as secoes que chegaram
+   dentro dele e compara a votacao delas com a de todas as outras. Serve para
+   testar diretamente a suspeita "o que entrou durante a pausa veio diferente".
+
+## O que o flashcard nao e
+
+`CD_FLASHCARD_URNA_EFETIVADA` parece numero de serie e **nao e**. Medido nos
+dados do 2o turno: 229.788 secoes para 10.250 codigos distintos, o mais
+comum repetido 125 vezes. E codigo de lote, nao de peca. Um teste de
+"flashcard duplicado" acusaria 220 mil secoes e nao significaria nada; por
+isso aqui o flashcard entra como **agrupador** -- se uma anomalia se concentra
+num lote de equipamento, isso e um achado de hardware --, nunca como
+identificador unico.
+
+O numero da urna, esse sim, foi medido unico: 229.788 secoes, 229.788 urnas
+distintas. O teste de urna repetida e valido, e dar zero e resultado.
+
+## O que nenhum deles faz
+
+Nenhum prova fraude. Biometria contornada tem causa benigna abundante --
+digital gasta, idoso, trabalhador manual, cadastro antigo -- e varia por
+regiao de forma legitima. Por isso a comparacao principal e DENTRO do
+municipio, onde a populacao e o equipamento sao parecidos, e nunca entre
+municipios distantes.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from painel.analise.robusto import (
+    Z_ATENCAO,
+    classe,
+    mediana,
+    mediana_e_mad,
+    pearson,
+)
+
+VERSAO = "urna-1.0.0"
+
+#: Secoes com menos presentes que isto ficam fora das taxas: a razao
+#: biometria/comparecimento num denominador pequeno salta por acidente.
+MINIMO_COMPARECIMENTO = 50
+
+#: Municipios com menos secoes que isto nao servem de referencia interna --
+#: mediana e MAD sobre tres pontos nao descrevem nada.
+MINIMO_SECOES_NO_MUNICIPIO = 10
+
+#: Tipos de urna, como o TSE define em `_leiame-boletimurnaweb.pdf`.
+TIPO_URNA = {
+    1: "Apurada",
+    2: "Nao apurada",
+    3: "Anulada e apurada em separado",
+    4: "Anulada",
+    5: "Nao instalada",
+}
+
+#: Junta e turma vem com -1 quando a secao nao passou por apuracao humana.
+SEM_JUNTA = -1
+
+
+@dataclass(frozen=True)
+class Urna:
+    """Uma secao com o equipamento que a atendeu e os horarios dela."""
+
+    uf: str
+    municipio: str
+    municipio_nome: str
+    zona: int
+    secao: int
+    aptos: int
+    comparecimento: int
+    votos_nominais: int
+    brancos: int
+    nulos: int
+    por_candidato: dict[str, int]
+
+    local: int | None = None
+    tipo_urna: int | None = None
+    biometria_sem_habilitacao: int | None = None
+    abstencoes: int | None = None
+    numero: str | None = None
+    carga: str | None = None
+    flashcard: str | None = None
+    carga_em: datetime | None = None
+    aberta_em: datetime | None = None
+    encerrada_em: datetime | None = None
+    emitido_em: datetime | None = None
+    recebido_em: datetime | None = None
+    junta: int | None = None
+    turma: int | None = None
+    agregadas: str | None = None
+
+    @property
+    def chave(self) -> str:
+        return f"{self.uf}-{self.municipio}-{self.zona}-{self.secao}"
+
+    @property
+    def taxa_biometria(self) -> float | None:
+        """Fracao dos presentes que nao foi habilitada pela biometria."""
+        if self.biometria_sem_habilitacao is None or self.comparecimento <= 0:
+            return None
+        return self.biometria_sem_habilitacao / self.comparecimento
+
+    def fatia(self, numero: str) -> float:
+        if self.votos_nominais <= 0:
+            return 0.0
+        return self.por_candidato.get(numero, 0) / self.votos_nominais
+
+    @property
+    def espera_emissao(self) -> float | None:
+        """Minutos entre encerrar a urna e emitir o boletim."""
+        return _minutos(self.encerrada_em, self.emitido_em)
+
+    @property
+    def espera_transmissao(self) -> float | None:
+        """Minutos entre emitir o boletim e ele chegar a totalizacao."""
+        return _minutos(self.emitido_em, self.recebido_em)
+
+
+def _minutos(de: datetime | None, ate: datetime | None) -> float | None:
+    if de is None or ate is None:
+        return None
+    return (ate - de).total_seconds() / 60.0
+
+
+@dataclass(frozen=True)
+class Achado:
+    """Uma secao sinalizada, com o porque em numero e em palavra."""
+
+    chave: str
+    uf: str
+    municipio_nome: str
+    zona: int
+    secao: int
+    tipo: str
+    escore: float
+    classe: str
+    detalhe: str
+    comparecimento: int = 0
+
+
+# ---------------------------------------------------------------------------
+# 1. Censo
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Censo:
+    """Contagem factual. Nenhuma inferencia."""
+
+    secoes: int
+    por_tipo: dict[str, int]
+    comparecimento_por_tipo: dict[str, int]
+    com_junta: int
+    comparecimento_com_junta: int
+    com_agregadas: int
+    sem_metadado: int
+
+    @property
+    def fora_do_ordinario(self) -> int:
+        """Secoes cujo voto nao entrou pelo caminho de uma urna apurada."""
+        return self.secoes - self.por_tipo.get(TIPO_URNA[1], 0)
+
+
+def censo(urnas: Sequence[Urna]) -> Censo:
+    por_tipo: Counter[str] = Counter()
+    comp_tipo: Counter[str] = Counter()
+    com_junta = comp_junta = com_agregadas = sem_metadado = 0
+
+    for u in urnas:
+        if u.tipo_urna is None:
+            sem_metadado += 1
+            continue
+        nome = TIPO_URNA.get(u.tipo_urna, f"Desconhecido ({u.tipo_urna})")
+        por_tipo[nome] += 1
+        comp_tipo[nome] += u.comparecimento
+        if u.junta is not None and u.junta != SEM_JUNTA:
+            com_junta += 1
+            comp_junta += u.comparecimento
+        if u.agregadas:
+            com_agregadas += 1
+
+    return Censo(
+        secoes=len(urnas),
+        por_tipo=dict(por_tipo),
+        comparecimento_por_tipo=dict(comp_tipo),
+        com_junta=com_junta,
+        comparecimento_com_junta=comp_junta,
+        com_agregadas=com_agregadas,
+        sem_metadado=sem_metadado,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Biometria
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Decil:
+    """Uma fatia de dez por cento das secoes, ordenadas pela taxa."""
+
+    ordem: int
+    taxa_minima: float
+    taxa_maxima: float
+    secoes: int
+    comparecimento: int
+    fatia_vencedor: float
+
+
+@dataclass(frozen=True)
+class AnaliseBiometria:
+    """A biometria contornada, e se ela anda junto com o voto."""
+
+    secoes_consideradas: int
+    taxa_nacional: float
+    taxa_mediana: float
+    por_uf: dict[str, float]
+    #: Mais nao habilitados que presentes: aritmeticamente impossivel.
+    impossiveis: list[Achado]
+    #: Secoes muito acima da mediana DO PROPRIO MUNICIPIO.
+    discrepantes: list[Achado]
+    #: Correlacao entre taxa e fatia do vencedor, nacional e dentro de cada UF.
+    correlacao: float
+    correlacao_por_uf: dict[str, float]
+    decis: list[Decil]
+    versao: str = VERSAO
+
+    @property
+    def amplitude_entre_decis(self) -> float:
+        """Diferenca de votacao entre o decil de maior e o de menor taxa.
+
+        E o numero que decide a hipotese. Se as secoes onde a conferencia de
+        identidade mais falhou votaram igual as outras, essa porta nao foi
+        usada para mover voto -- qualquer que seja a taxa absoluta.
+        """
+        if len(self.decis) < 2:
+            return 0.0
+        return self.decis[-1].fatia_vencedor - self.decis[0].fatia_vencedor
+
+    @property
+    def leitura(self) -> str:
+        d = self.amplitude_entre_decis * 100
+        if abs(d) < 1.0:
+            return (
+                "As secoes onde a biometria mais falhou votaram praticamente "
+                "igual as demais. A diferenca entre o decimo mais afetado e o "
+                f"menos afetado e de {d:+.2f} ponto percentual."
+            )
+        if abs(d) < 3.0:
+            return (
+                f"Diferenca de {d:+.2f} ponto percentual entre os decis "
+                "extremos da taxa de biometria contornada. Pequena, e "
+                "compativel com diferenca regional de perfil."
+            )
+        return (
+            f"Diferenca de {d:+.2f} pontos percentuais entre os decis extremos "
+            "da taxa de biometria contornada. Merece investigacao adicional: "
+            "confira se o padrao sobrevive dentro de cada municipio."
+        )
+
+
+def biometria(
+    urnas: Sequence[Urna],
+    vencedor: str,
+    *,
+    minimo_comparecimento: int = MINIMO_COMPARECIMENTO,
+) -> AnaliseBiometria:
+    """Mede a biometria contornada e testa se ela acompanha o voto."""
+    impossiveis = [
+        Achado(
+            u.chave, u.uf, u.municipio_nome, u.zona, u.secao,
+            "biometria_maior_que_comparecimento", 0.0, "DESVIO ESTATISTICO",
+            f"{u.biometria_sem_habilitacao} nao habilitados para "
+            f"{u.comparecimento} presentes",
+            u.comparecimento,
+        )
+        for u in urnas
+        if u.biometria_sem_habilitacao is not None
+        and u.comparecimento > 0
+        and u.biometria_sem_habilitacao > u.comparecimento
+    ]
+
+    uteis = [
+        u for u in urnas
+        if u.taxa_biometria is not None
+        and u.comparecimento >= minimo_comparecimento
+        and u.votos_nominais > 0
+    ]
+    if not uteis:
+        return AnaliseBiometria(
+            0, 0.0, 0.0, {}, impossiveis, [], 0.0, {}, []
+        )
+
+    soma_bio = sum(u.biometria_sem_habilitacao or 0 for u in uteis)
+    soma_comp = sum(u.comparecimento for u in uteis)
+    taxas = [u.taxa_biometria or 0.0 for u in uteis]
+    fatias = [u.fatia(vencedor) for u in uteis]
+
+    por_uf: dict[str, list[float]] = defaultdict(list)
+    fatia_uf: dict[str, list[float]] = defaultdict(list)
+    for u, t, f in zip(uteis, taxas, fatias):
+        por_uf[u.uf].append(t)
+        fatia_uf[u.uf].append(f)
+
+    return AnaliseBiometria(
+        secoes_consideradas=len(uteis),
+        taxa_nacional=soma_bio / soma_comp if soma_comp else 0.0,
+        taxa_mediana=mediana(taxas),
+        por_uf={uf: mediana(v) for uf, v in sorted(por_uf.items())},
+        impossiveis=impossiveis,
+        discrepantes=_discrepantes_no_municipio(uteis),
+        correlacao=pearson(taxas, fatias),
+        correlacao_por_uf={
+            uf: pearson(por_uf[uf], fatia_uf[uf]) for uf in sorted(por_uf)
+        },
+        decis=_decis(uteis, vencedor),
+    )
+
+
+def _discrepantes_no_municipio(urnas: Sequence[Urna]) -> list[Achado]:
+    """Secoes com taxa muito acima da mediana do proprio municipio.
+
+    A comparacao e interna de proposito. Entre municipios, a taxa varia por
+    motivo legitimo -- idade da populacao, epoca do cadastro biometrico,
+    trabalho manual -- e um ranking nacional acusaria o interior inteiro. Duas
+    secoes da mesma cidade atendem populacao parecida com equipamento
+    parecido, e ai a diferenca precisa de explicacao.
+    """
+    agrupado: dict[tuple[str, str], list[Urna]] = defaultdict(list)
+    for u in urnas:
+        agrupado[(u.uf, u.municipio)].append(u)
+
+    achados: list[Achado] = []
+    for grupo in agrupado.values():
+        if len(grupo) < MINIMO_SECOES_NO_MUNICIPIO:
+            continue
+        taxas = [u.taxa_biometria or 0.0 for u in grupo]
+        centro, mad = mediana_e_mad(taxas)
+        if mad <= 0:
+            continue
+        for u, t in zip(grupo, taxas):
+            z = 0.6745 * (t - centro) / mad
+            c = classe(z)
+            if c is None or z <= 0:
+                continue
+            achados.append(
+                Achado(
+                    u.chave, u.uf, u.municipio_nome, u.zona, u.secao,
+                    "biometria_acima_do_municipio", z, c,
+                    f"{t * 100:.1f}% dos presentes, contra mediana de "
+                    f"{centro * 100:.1f}% no municipio",
+                    u.comparecimento,
+                )
+            )
+    achados.sort(key=lambda a: -a.escore)
+    return achados
+
+
+def _decis(urnas: Sequence[Urna], vencedor: str) -> list[Decil]:
+    """Ordena as secoes pela taxa e compara a votacao de cada decimo.
+
+    E a forma mais direta de responder a pergunta: as secoes onde a identidade
+    foi menos conferida votaram diferente? A tabela mostra, nao argumenta.
+    """
+    ordenadas = sorted(urnas, key=lambda u: u.taxa_biometria or 0.0)
+    n = len(ordenadas)
+    if n < 10:
+        return []
+
+    saida: list[Decil] = []
+    for i in range(10):
+        corte = ordenadas[n * i // 10 : n * (i + 1) // 10]
+        if not corte:
+            continue
+        nominais = sum(u.votos_nominais for u in corte)
+        do_vencedor = sum(u.por_candidato.get(vencedor, 0) for u in corte)
+        saida.append(
+            Decil(
+                ordem=i + 1,
+                taxa_minima=corte[0].taxa_biometria or 0.0,
+                taxa_maxima=corte[-1].taxa_biometria or 0.0,
+                secoes=len(corte),
+                comparecimento=sum(u.comparecimento for u in corte),
+                fatia_vencedor=do_vencedor / nominais if nominais else 0.0,
+            )
+        )
+    return saida
+
+
+# ---------------------------------------------------------------------------
+# 3. Equipamento
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AnaliseEquipamento:
+    urnas_distintas: int
+    #: Mesmo numero de urna em mais de uma secao. Impossibilidade fisica.
+    repetidas: list[tuple[str, list[str]]]
+    #: Carga datada do dia do pleito ou depois.
+    carga_tardia: list[Achado]
+    #: Lotes de flashcard, para olhar concentracao por hardware.
+    lotes: int
+    maior_lote: int
+    versao: str = VERSAO
+
+
+def equipamento(
+    urnas: Sequence[Urna], *, vespera: datetime | None = None
+) -> AnaliseEquipamento:
+    """Identidade do equipamento e data da carga."""
+    por_numero: dict[str, list[str]] = defaultdict(list)
+    for u in urnas:
+        if u.numero:
+            por_numero[u.numero].append(u.chave)
+    repetidas = sorted(
+        ((n, s) for n, s in por_numero.items() if len(s) > 1),
+        key=lambda p: -len(p[1]),
+    )
+
+    tardias: list[Achado] = []
+    if vespera is not None:
+        for u in urnas:
+            if u.carga_em is None or u.carga_em < vespera:
+                continue
+            tardias.append(
+                Achado(
+                    u.chave, u.uf, u.municipio_nome, u.zona, u.secao,
+                    "carga_tardia", 0.0, "ATENCAO",
+                    f"carga em {u.carga_em:%d/%m %H:%M}, a partir da vespera",
+                    u.comparecimento,
+                )
+            )
+
+    lotes = Counter(u.flashcard for u in urnas if u.flashcard)
+    return AnaliseEquipamento(
+        urnas_distintas=len(por_numero),
+        repetidas=repetidas[:50],
+        carga_tardia=tardias[:200],
+        lotes=len(lotes),
+        maior_lote=max(lotes.values(), default=0),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4. Cronologia
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EsperaUf:
+    uf: str
+    secoes: int
+    #: Hora mediana de encerramento, em minutos desde a meia-noite local.
+    encerramento_mediano: float
+    emissao_mediana: float
+    transmissao_mediana: float
+
+
+@dataclass(frozen=True)
+class AnaliseCronologia:
+    """Os quatro instantes de cada secao, e quem saiu da curva.
+
+    Nada aqui e comparado contra uma hora legal fixa, e e deliberado: o
+    relogio da urna e local, e o Brasil tem quatro fusos. Cada secao e
+    comparada com a distribuicao da PROPRIA UF, o que torna a pergunta do fuso
+    irrelevante em vez de arriscada.
+    """
+
+    por_uf: list[EsperaUf]
+    encerramento_tardio: list[Achado]
+    emissao_lenta: list[Achado]
+    transmissao_lenta: list[Achado]
+    #: Chegada dos boletins, em caixas de dez minutos.
+    chegada: list[tuple[datetime, int]]
+    versao: str = VERSAO
+
+
+def cronologia(urnas: Sequence[Urna]) -> AnaliseCronologia:
+    por_uf: dict[str, list[Urna]] = defaultdict(list)
+    for u in urnas:
+        por_uf[u.uf].append(u)
+
+    resumo: list[EsperaUf] = []
+    tardio: list[Achado] = []
+    emissao: list[Achado] = []
+    transmissao: list[Achado] = []
+
+    for uf, grupo in sorted(por_uf.items()):
+        fechamentos = [
+            _minuto_do_dia(u.encerrada_em) for u in grupo if u.encerrada_em
+        ]
+        esperas_e = [u.espera_emissao for u in grupo]
+        esperas_t = [u.espera_transmissao for u in grupo]
+        resumo.append(
+            EsperaUf(
+                uf=uf,
+                secoes=len(grupo),
+                encerramento_mediano=mediana(fechamentos),
+                emissao_mediana=mediana([e for e in esperas_e if e is not None]),
+                transmissao_mediana=mediana(
+                    [e for e in esperas_t if e is not None]
+                ),
+            )
+        )
+        tardio += _fora_da_curva(
+            grupo,
+            [_minuto_do_dia(u.encerrada_em) if u.encerrada_em else None
+             for u in grupo],
+            "encerramento_tardio",
+            lambda v, c: f"encerrou {(v - c) / 60:+.1f} h do normal na UF",
+        )
+        emissao += _fora_da_curva(
+            grupo, esperas_e, "emissao_lenta",
+            lambda v, c: f"{v:.0f} min entre encerrar e emitir "
+                         f"(mediana da UF {c:.0f})",
+        )
+        transmissao += _fora_da_curva(
+            grupo, esperas_t, "transmissao_lenta",
+            lambda v, c: f"{v / 60:.1f} h entre emitir e chegar "
+                         f"(mediana da UF {c / 60:.1f} h)",
+        )
+
+    for lista in (tardio, emissao, transmissao):
+        lista.sort(key=lambda a: -a.escore)
+
+    return AnaliseCronologia(
+        por_uf=resumo,
+        encerramento_tardio=tardio[:200],
+        emissao_lenta=emissao[:200],
+        transmissao_lenta=transmissao[:200],
+        chegada=_chegada(urnas),
+    )
+
+
+def _minuto_do_dia(quando: datetime) -> float:
+    return quando.hour * 60 + quando.minute + quando.second / 60
+
+
+def _fora_da_curva(
+    grupo: Sequence[Urna],
+    valores: Sequence[float | None],
+    tipo: str,
+    texto,
+) -> list[Achado]:
+    """Pontos acima da curva da propria UF. So o lado alto interessa."""
+    validos = [v for v in valores if v is not None]
+    if len(validos) < MINIMO_SECOES_NO_MUNICIPIO:
+        return []
+    centro, mad = mediana_e_mad(validos)
+    if mad <= 0:
+        return []
+    achados: list[Achado] = []
+    for u, v in zip(grupo, valores):
+        if v is None:
+            continue
+        z = 0.6745 * (v - centro) / mad
+        if z < Z_ATENCAO:
+            continue
+        achados.append(
+            Achado(
+                u.chave, u.uf, u.municipio_nome, u.zona, u.secao, tipo,
+                z, classe(z) or "ATENCAO", texto(v, centro), u.comparecimento,
+            )
+        )
+    return achados
+
+
+def _chegada(urnas: Sequence[Urna], *, minutos: int = 10) -> list[tuple[datetime, int]]:
+    caixas: Counter[datetime] = Counter()
+    for u in urnas:
+        if u.recebido_em is None:
+            continue
+        q = u.recebido_em.replace(
+            minute=(u.recebido_em.minute // minutos) * minutos,
+            second=0, microsecond=0,
+        )
+        caixas[q] += 1
+    return sorted(caixas.items())
+
+
+# ---------------------------------------------------------------------------
+# 5. Janela
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Janela:
+    """O que chegou dentro de um intervalo, contra o que chegou fora dele."""
+
+    inicio: datetime
+    fim: datetime
+    secoes_dentro: int
+    secoes_fora: int
+    comparecimento_dentro: int
+    comparecimento_fora: int
+    fatia_dentro: float
+    fatia_fora: float
+    versao: str = VERSAO
+
+    @property
+    def diferenca(self) -> float:
+        return self.fatia_dentro - self.fatia_fora
+
+    @property
+    def leitura(self) -> str:
+        d = self.diferenca * 100
+        if self.secoes_dentro == 0:
+            return "Nenhum boletim chegou dentro da janela."
+        peso = self.secoes_dentro / (self.secoes_dentro + self.secoes_fora)
+        return (
+            f"{self.secoes_dentro} secoes chegaram na janela "
+            f"({peso * 100:.2f}% do total) e votaram {d:+.2f} pontos "
+            "percentuais diferente das demais."
+        )
+
+
+def janela(
+    urnas: Sequence[Urna], vencedor: str, inicio: datetime, fim: datetime
+) -> Janela:
+    """Compara o voto das secoes que chegaram no intervalo com o das outras."""
+    dentro = [
+        u for u in urnas
+        if u.recebido_em is not None and inicio <= u.recebido_em <= fim
+    ]
+    fora = [
+        u for u in urnas
+        if u.recebido_em is not None and not (inicio <= u.recebido_em <= fim)
+    ]
+
+    def fatia(grupo: Sequence[Urna]) -> float:
+        nominais = sum(u.votos_nominais for u in grupo)
+        do_vencedor = sum(u.por_candidato.get(vencedor, 0) for u in grupo)
+        return do_vencedor / nominais if nominais else 0.0
+
+    return Janela(
+        inicio=inicio,
+        fim=fim,
+        secoes_dentro=len(dentro),
+        secoes_fora=len(fora),
+        comparecimento_dentro=sum(u.comparecimento for u in dentro),
+        comparecimento_fora=sum(u.comparecimento for u in fora),
+        fatia_dentro=fatia(dentro),
+        fatia_fora=fatia(fora),
+    )
