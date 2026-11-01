@@ -316,3 +316,60 @@ def test_silencio_sem_serie_nao_quebra():
 
     assert _maior_silencio([]) is None
     assert _maior_silencio([(datetime(2026, 10, 25, 17, 0), 1)]) is None
+
+
+# --- biometria pareada ------------------------------------------------------
+
+
+def _par(i, *, dt=0.0, df=0.0, uf="SP", base_taxa=0.06, base_fatia=0.45,
+         comp=300, votos=285):
+    return mod.ParDeUrna(
+        chave=f"{uf}-71072-1-{i}", uf=uf, municipio_nome="CIDADE", zona=1,
+        secao=i, taxa_1=base_taxa, taxa_2=base_taxa + dt,
+        fatia_1=base_fatia, fatia_2=base_fatia + df,
+        comparecimento_1=comp, comparecimento_2=comp,
+        votos_finalistas_2=votos,
+    )
+
+
+def _pareado(n=400, semente=11, ligar=0.0):
+    """Aumento de biometria aleatorio; `ligar` acopla o voto a ele."""
+    r = random.Random(semente)
+    saida = []
+    for i in range(n):
+        dt = r.uniform(-0.04, 0.08)
+        ruido = r.uniform(-0.03, 0.03)
+        saida.append(_par(i, dt=dt, df=0.03 + ruido + ligar * dt))
+    return saida
+
+
+def test_pareado_cala_quando_o_voto_nao_segue_a_biometria():
+    a = mod.biometria_pareada(_pareado(ligar=0.0))
+    assert a.secoes == 400
+    assert abs(a.correlacao) < 0.2
+    assert abs(a.amplitude_entre_decis) < 0.02
+    assert "nao moveu voto" in a.leitura
+
+
+def test_pareado_acusa_quando_o_voto_segue_a_biometria():
+    a = mod.biometria_pareada(_pareado(ligar=2.0))
+    assert a.correlacao > 0.7
+    assert a.amplitude_entre_decis > 0.05
+    assert "investigacao adicional" in a.leitura
+
+
+def test_pareado_so_marca_quando_as_duas_grandezas_sobem():
+    """Biometria em alta sem voto andando e mesa com trabalho, nao achado."""
+    base = [_par(i, dt=0.001 * (i % 3), df=0.0) for i in range(60)]
+    so_biometria = _par(901, dt=0.40, df=-0.05)
+    as_duas = _par(902, dt=0.40, df=0.12)
+    a = mod.biometria_pareada(base + [so_biometria, as_duas])
+    marcadas = {x.secao for x in a.discrepantes}
+    assert 902 in marcadas
+    assert 901 not in marcadas
+
+
+def test_pareado_ignora_secao_com_poucos_votos():
+    pares = _pareado(n=40) + [_par(999, dt=0.5, df=0.5, votos=10)]
+    a = mod.biometria_pareada(pares)
+    assert a.secoes == 40

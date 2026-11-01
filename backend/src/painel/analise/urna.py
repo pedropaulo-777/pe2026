@@ -38,6 +38,13 @@ habilitados por ela.
    dentro dele e compara a votacao delas com a de todas as outras. Serve para
    testar diretamente a suspeita "o que entrou durante a pausa veio diferente".
 
+6. **Biometria pareada** (`biometria_pareada`). O teste mais forte daqui. A
+   MESMA secao nos dois turnos: mesma populacao, mesma digital, mesmo
+   cadastro, quinze dias de distancia. Pergunta se as secoes onde a
+   conferencia de identidade passou a ser mais contornada sao as secoes onde o
+   voto mais andou. Pareando, a variacao estrutural que afoga o teste nacional
+   cancela.
+
 ## O que o flashcard nao e
 
 `CD_FLASHCARD_URNA_EFETIVADA` parece numero de serie e **nao e**. Medido nos
@@ -735,3 +742,222 @@ def janela(
         fatia_dentro=fatia(dentro),
         fatia_fora=fatia(fora),
     )
+
+
+# ---------------------------------------------------------------------------
+# 6. Biometria pareada entre turnos
+# ---------------------------------------------------------------------------
+#
+# E o teste mais forte desta camada, e vale dizer por que.
+#
+# A taxa de biometria contornada varia muito entre lugares por motivo
+# legitimo: digital gasta de trabalho manual, populacao idosa, cadastro antigo,
+# equipamento de lote pior. Comparar o Jardim Paulista com Cruzeiro do Sul
+# mistura tudo isso com o que se quer medir, e e por isso que a correlacao
+# nacional e um teste fraco.
+#
+# A MESMA secao, nos dois turnos, tem a mesma populacao, a mesma digital, o
+# mesmo cadastro -- quinze dias depois. O que muda entre os dois e, quase
+# inteiramente, o que aconteceu na mesa naquele dia. Pareando, a variacao
+# estrutural cancela e sobra o que interessa.
+#
+# A pergunta fica: as secoes onde a conferencia de identidade foi MAIS
+# contornada no 2o turno que no 1o sao as secoes onde o voto MAIS andou? Se
+# sim, a porta foi usada. Se nao, ela existiu e nao levou a nada.
+
+
+@dataclass(frozen=True, slots=True)
+class ParDeUrna:
+    """A mesma secao nos dois turnos."""
+
+    chave: str
+    uf: str
+    municipio_nome: str
+    zona: int
+    secao: int
+    taxa_1: float
+    taxa_2: float
+    #: Fatia ENTRE OS DOIS FINALISTAS, nao sobre os validos: no 1o turno havia
+    #: doze candidatos, e dividir pelos validos de cada turno compararia uma
+    #: disputa de doze com uma de dois.
+    fatia_1: float
+    fatia_2: float
+    comparecimento_1: int
+    comparecimento_2: int
+    votos_finalistas_2: int
+
+    @property
+    def delta_taxa(self) -> float:
+        return self.taxa_2 - self.taxa_1
+
+    @property
+    def delta_fatia(self) -> float:
+        return self.fatia_2 - self.fatia_1
+
+
+@dataclass(frozen=True)
+class DecilPareado:
+    ordem: int
+    delta_taxa_minimo: float
+    delta_taxa_maximo: float
+    secoes: int
+    votos: int
+    delta_fatia: float
+
+
+@dataclass(frozen=True)
+class AnaliseBiometriaPareada:
+    """A mesma secao contra ela mesma, nas duas grandezas."""
+
+    secoes: int
+    taxa_1: float
+    taxa_2: float
+    delta_taxa_mediano: float
+    delta_fatia_mediano: float
+    correlacao: float
+    correlacao_por_uf: dict[str, float]
+    decis: list[DecilPareado]
+    discrepantes: list[Achado]
+    versao: str = VERSAO
+
+    @property
+    def amplitude_entre_decis(self) -> float:
+        if len(self.decis) < 2:
+            return 0.0
+        return self.decis[-1].delta_fatia - self.decis[0].delta_fatia
+
+    @property
+    def leitura(self) -> str:
+        a = self.amplitude_entre_decis * 100
+        r = self.correlacao
+        if abs(r) < 0.1 and abs(a) < 1.0:
+            return (
+                "As secoes onde a biometria passou a falhar mais nao sao as "
+                "secoes onde o voto andou mais. A diferenca entre os decis "
+                f"extremos e de {a:+.2f} ponto percentual e a correlacao e de "
+                f"{r:+.3f}. Pela medida pareada, essa porta nao moveu voto."
+            )
+        if abs(r) < 0.3:
+            return (
+                f"Correlacao de {r:+.3f} entre o aumento da biometria "
+                f"contornada e o deslocamento do voto, com {a:+.2f} ponto "
+                "percentual entre os decis extremos. Fraca, porem nao nula: "
+                "vale olhar os municipios marcados."
+            )
+        return (
+            f"Correlacao de {r:+.3f} entre o aumento da biometria contornada "
+            f"e o deslocamento do voto, com {a:+.2f} pontos percentuais entre "
+            "os decis extremos. Merece investigacao adicional."
+        )
+
+
+def biometria_pareada(
+    pares: Sequence[ParDeUrna], *, minimo_votos: int = 100
+) -> AnaliseBiometriaPareada:
+    """Correlaciona o aumento da biometria contornada com o do voto."""
+    uteis = [
+        p for p in pares
+        if p.comparecimento_1 >= MINIMO_COMPARECIMENTO
+        and p.comparecimento_2 >= MINIMO_COMPARECIMENTO
+        and p.votos_finalistas_2 >= minimo_votos
+    ]
+    if len(uteis) < 10:
+        return AnaliseBiometriaPareada(
+            len(uteis), 0.0, 0.0, 0.0, 0.0, 0.0, {}, [], []
+        )
+
+    dt = [p.delta_taxa for p in uteis]
+    df = [p.delta_fatia for p in uteis]
+    comp_1 = sum(p.comparecimento_1 for p in uteis)
+    comp_2 = sum(p.comparecimento_2 for p in uteis)
+
+    por_uf: dict[str, list[ParDeUrna]] = defaultdict(list)
+    for p in uteis:
+        por_uf[p.uf].append(p)
+
+    return AnaliseBiometriaPareada(
+        secoes=len(uteis),
+        taxa_1=(
+            sum(p.taxa_1 * p.comparecimento_1 for p in uteis) / comp_1
+            if comp_1 else 0.0
+        ),
+        taxa_2=(
+            sum(p.taxa_2 * p.comparecimento_2 for p in uteis) / comp_2
+            if comp_2 else 0.0
+        ),
+        delta_taxa_mediano=mediana(dt),
+        delta_fatia_mediano=mediana(df),
+        correlacao=pearson(dt, df),
+        correlacao_por_uf={
+            uf: pearson([p.delta_taxa for p in v], [p.delta_fatia for p in v])
+            for uf, v in sorted(por_uf.items())
+        },
+        decis=_decis_pareados(uteis),
+        discrepantes=_pares_fora_da_curva(por_uf),
+    )
+
+
+def _decis_pareados(pares: Sequence[ParDeUrna]) -> list[DecilPareado]:
+    """Decis pelo aumento da taxa; em cada um, quanto o voto andou.
+
+    O deslocamento de cada decil e ponderado pelos votos dos finalistas, e
+    nao pela media simples das secoes: secao de 50 votos e secao de 400 nao
+    contam igual para o resultado nacional.
+    """
+    ordenada = sorted(pares, key=lambda p: p.delta_taxa)
+    n = len(ordenada)
+    if n < 10:
+        return []
+    saida: list[DecilPareado] = []
+    for i in range(10):
+        corte = ordenada[n * i // 10 : n * (i + 1) // 10]
+        if not corte:
+            continue
+        peso = sum(p.votos_finalistas_2 for p in corte)
+        soma = sum(p.delta_fatia * p.votos_finalistas_2 for p in corte)
+        saida.append(
+            DecilPareado(
+                ordem=i + 1,
+                delta_taxa_minimo=corte[0].delta_taxa,
+                delta_taxa_maximo=corte[-1].delta_taxa,
+                secoes=len(corte),
+                votos=peso,
+                delta_fatia=soma / peso if peso else 0.0,
+            )
+        )
+    return saida
+
+
+def _pares_fora_da_curva(
+    por_uf: dict[str, list[ParDeUrna]],
+) -> list[Achado]:
+    """Secoes com aumento de biometria fora da curva da propria UF.
+
+    Marcadas apenas quando o voto tambem andou na mesma direcao: aumento de
+    biometria sem deslocamento de voto nao e achado de auditoria, e so uma
+    mesa que teve mais trabalho naquele dia.
+    """
+    achados: list[Achado] = []
+    for grupo in por_uf.values():
+        if len(grupo) < MINIMO_SECOES_NO_MUNICIPIO:
+            continue
+        deltas = [p.delta_taxa for p in grupo]
+        centro, mad = mediana_e_mad(deltas)
+        if mad <= 0:
+            continue
+        for p in grupo:
+            z = 0.6745 * (p.delta_taxa - centro) / mad
+            c = classe(z)
+            if c is None or z <= 0 or p.delta_fatia <= 0:
+                continue
+            achados.append(
+                Achado(
+                    p.chave, p.uf, p.municipio_nome, p.zona, p.secao,
+                    "biometria_subiu_e_voto_andou", z, c,
+                    f"biometria {p.taxa_1 * 100:.1f}% -> {p.taxa_2 * 100:.1f}% "
+                    f"e voto {p.delta_fatia * 100:+.1f} pp",
+                    p.comparecimento_2,
+                )
+            )
+    achados.sort(key=lambda a: -a.escore)
+    return achados
