@@ -330,8 +330,112 @@ export function criarApi(amb: Ambiente) {
       buscar<BoletinsResposta>(
         `${amb.base}/analise/boletins?eleicao=${eleicao}&turno=${turno}`,
       ),
+    /**
+     * Equipamento, biometria e cronologia de cada seção.
+     *
+     * `janela` é opcional e, quando vem, compara a votação do que chegou à
+     * totalização dentro do intervalo com a de todo o resto. É assim que a
+     * suspeita sobre a pausa na divulgação vira medida em vez de hipótese.
+     */
+    urna: (
+      eleicao: number,
+      turno: number,
+      janela?: { inicio: string; fim: string },
+    ) =>
+      buscar<UrnaResposta>(
+        `${amb.base}/analise/urna?eleicao=${eleicao}&turno=${turno}` +
+          (janela
+            ? `&janela_inicio=${encodeURIComponent(janela.inicio)}` +
+              `&janela_fim=${encodeURIComponent(janela.fim)}`
+            : ""),
+      ),
   };
 }
+
+/** Uma seção sinalizada por algum teste de urna. */
+export type AchadoUrna = {
+  chave: string;
+  uf: string;
+  municipio: string;
+  zona: number;
+  secao: number;
+  tipo: string;
+  escore: number;
+  classe: string;
+  detalhe: string;
+  comparecimento: number;
+};
+
+export type UrnaResposta = {
+  versao: string;
+  eleicao?: number;
+  turno?: number;
+  referencia?: string;
+  secoes: number;
+  ufs: string[];
+  vespera?: string | null;
+  censo?: {
+    secoes: number;
+    por_tipo: Record<string, number>;
+    comparecimento_por_tipo: Record<string, number>;
+    com_junta: number;
+    comparecimento_com_junta: number;
+    com_agregadas: number;
+    sem_metadado: number;
+    fora_do_ordinario: number;
+  };
+  biometria?: {
+    secoes: number;
+    taxa: number;
+    correlacao: number;
+    amplitude_entre_decis: number;
+    decis: {
+      ordem: number;
+      taxa_minima: number;
+      taxa_maxima: number;
+      secoes: number;
+      comparecimento: number;
+      fatia_vencedor: number;
+    }[];
+    por_uf: {
+      uf: string;
+      secoes: number;
+      taxa: number;
+      taxa_mediana: number;
+      correlacao: number;
+      discrepantes: number;
+      impossiveis: number;
+    }[];
+    discrepantes: AchadoUrna[];
+  };
+  equipamento?: {
+    urnas_distintas: number;
+    repetidas: { urna: string; secoes: string[] }[];
+    lotes_de_flashcard: number;
+    carga_tardia: AchadoUrna[];
+  };
+  cronologia?: {
+    por_uf: {
+      uf: string;
+      secoes: number;
+      encerramento_mediano: number;
+      emissao_mediana: number;
+      transmissao_mediana: number;
+    }[];
+    encerramento_tardio: AchadoUrna[];
+    emissao_lenta: AchadoUrna[];
+    transmissao_lenta: AchadoUrna[];
+    chegada: { instante: string; secoes: number }[];
+  };
+  janela?: {
+    inicio: string;
+    fim: string;
+    dentro: { secoes: number; comparecimento: number; nominais: number; vencedor: number };
+    fora: { secoes: number; comparecimento: number; nominais: number; vencedor: number };
+    fatia_dentro: number;
+    fatia_fora: number;
+  } | null;
+};
 
 /** Um município, no mínimo que a malha precisa para ser pintada. */
 export type ResumoMunicipio = {

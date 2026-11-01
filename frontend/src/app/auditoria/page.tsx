@@ -11,10 +11,12 @@ import {
   type ContaFechada,
   type ForenseResposta,
   type PareadoResposta,
+  type UrnaResposta,
 } from "@/lib/api";
 import { inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { Pareado } from "@/components/auditoria/Pareado";
+import { Urna } from "@/components/auditoria/Urna";
 import {
   Boletins,
   CorrelacoesPorUf,
@@ -57,6 +59,7 @@ export default function PaginaAuditoria() {
   const [forense, setForense] = useState<ForenseResposta | null>(null);
   const [boletins, setBoletins] = useState<BoletinsResposta | null>(null);
   const [par, setPar] = useState<PareadoResposta | null>(null);
+  const [urna, setUrna] = useState<UrnaResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -65,6 +68,7 @@ export default function PaginaAuditoria() {
     setForense(null);
     setBoletins(null);
     setPar(null);
+    setUrna(null);
     setErro(null);
     const api = criarApi(ambiente);
     const anterior = AMBIENTES.find(
@@ -83,6 +87,9 @@ export default function PaginaAuditoria() {
       const turno = ambiente.turno;
       api.forense(ele, turno).then((d) => vivo && setForense(d)).catch(() => undefined);
       api.boletins(ele, turno).then((d) => vivo && setBoletins(d)).catch(() => undefined);
+      // Sem janela: o próprio backend acha a maior pausa da transmissão e
+      // compara o lote que voltou depois dela com o resto.
+      api.urna(ele, turno).then((d) => vivo && setUrna(d)).catch(() => undefined);
       if (anterior) {
         api
           .pareado(ele, anterior)
@@ -155,7 +162,7 @@ export default function PaginaAuditoria() {
           sem apuração suficiente para auditar
         </p>
       ) : (
-        <Relatorio d={dados} f={forense} b={boletins} p={par} />
+        <Relatorio d={dados} f={forense} b={boletins} p={par} u={urna} />
       )}
     </main>
   );
@@ -188,11 +195,13 @@ function Relatorio({
   f,
   b,
   p,
+  u,
 }: {
   d: AuditoriaResposta;
   f: ForenseResposta | null;
   b: BoletinsResposta | null;
   p: PareadoResposta | null;
+  u: UrnaResposta | null;
 }) {
   const contasFecham = d.contas.length > 0 && d.contas.every((c) => c.fecha);
   const viraria = d.cenarios.some((c) => c.muda_o_vencedor);
@@ -366,6 +375,15 @@ function Relatorio({
 
       <Secao
         n="6"
+        forca="força probatória: ALTA para o que afirma; NEGATIVA para o que descarta"
+        titulo="O CAMINHO DO DADO"
+        sub="As seções anteriores perguntam se o número fecha. Esta pergunta se o dado chegou pelo caminho normal. O boletim traz, junto da contagem, a urna que a produziu, a carga dela, os horários de abertura, encerramento, emissão e recebimento, o tipo de urna, a junta apuradora — e quantos eleitores com biometria cadastrada não foram habilitados por ela. Urna repetida em duas seções é impossibilidade física. Biometria contornada não é: tem causa benigna abundante, e o que se testa é se as seções onde ela mais ocorreu votaram diferente das outras."
+      >
+        {u ? <Urna d={u} /> : <Nota>carregando a auditoria de urna</Nota>}
+      </Secao>
+
+      <Secao
+        n="7"
         forca="força probatória: A MAIOR DISPONÍVEL AQUI"
         titulo="DUAS ORIGENS INDEPENDENTES"
         sub="O único teste que não verifica uma fonte contra ela mesma. A divulgação sai de resultados.tse.jus.br durante a noite; os boletins saem do portal de dados abertos, depois, por outro caminho. Divergência é achado forte. Convergência é necessária e não suficiente."
@@ -374,7 +392,7 @@ function Relatorio({
       </Secao>
 
       <Secao
-        n="7"
+        n="8"
         forca=""
         titulo="O QUE ESTA AUDITORIA NÃO RESPONDE"
         sub="Está aqui por desenho. Relatório que só mostra o que passou no teste convida a ler “passou” como “está provado”."

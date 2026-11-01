@@ -20,6 +20,11 @@
   /* Verde fica reservado a indicadores de saude e a barra de totalizacao. */
   --verde: #009739;
   --verde-claro: #2ee57a;
+  /* Vermelho e so para veredicto negativo de auditoria -- nunca para
+     candidato, nunca para moldura. Os blocos de auditoria ja o pediam por
+     nome e ele nao existia: a cor caia para a herdada e o veredicto ruim
+     saia da mesma cor do bom. */
+  --vermelho: #ff4d5e;
   --texto: #d8ecf5;
   --texto-fraco: #5d7f90;
   /* Fundo de cartoes internos e faixas. Precisam de token proprio: cravar
@@ -249,6 +254,7 @@ pre {
   --amarelo: #8a6d00;
   --verde: #00662a;
   --verde-claro: #00803a;
+  --vermelho: #b3131f;
   --texto: #07161e;
   --texto-fraco: #3b5a69;
   --cartao-interno: rgba(255, 255, 255, 0.82);
@@ -455,6 +461,7 @@ pre {
      referência: Forest Green é cor de ação secundária, não enfeite. */
   --verde: #166534;
   --verde-claro: #4ade80;
+  --vermelho: #f87171;
 
   --texto: #ffffff;
   --texto-fraco: #a0a0a0;

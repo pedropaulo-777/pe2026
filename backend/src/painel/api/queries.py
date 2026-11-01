@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy import types as sqltypes
 from sqlalchemy.orm import Session
 
 from painel.api import schemas
@@ -1376,6 +1377,19 @@ def urna_do_pleito(
     for lista in (discrepantes, tardios, lentos_emissao, lentos_transmissao):
         lista.sort(key=lambda a: -a.escore)
 
+    # Sem janela pedida, a propria serie de chegada aponta uma: o maior
+    # silencio da transmissao. A janela NAO e o silencio -- dentro dele nao
+    # chegou nada, e comparar com o vazio nao mede coisa alguma. E o que
+    # chegou LOGO DEPOIS que a transmissao voltou, pelo mesmo tanto de tempo
+    # que ela ficou parada. Essa e a pergunta auditavel: o lote que voltou
+    # veio diferente do resto?
+    pausa = _maior_silencio(sorted(chegada))
+    if janela_inicio is None and janela_fim is None and pausa is not None:
+        janela_inicio, janela_fim = pausa
+        dentro, fora = _janela_em_sql(
+            session, eleicao, turno, cargo, numero, janela_inicio, janela_fim
+        )
+
     decis = urna_mod.decis_de(amostra)
     amplitude = (
         decis[-1].fatia_vencedor - decis[0].fatia_vencedor
@@ -1468,3 +1482,81 @@ def urna_do_pleito(
             }
         ),
     }
+
+
+#: Silencio minimo para a pausa valer como pausa. Abaixo disso e so a
+#: granularidade da caixa de dez minutos respirando.
+SILENCIO_MINIMO = timedelta(minutes=20)
+
+
+def _maior_silencio(
+    chegada: list[tuple[datetime, int]],
+) -> tuple[datetime, datetime] | None:
+    """Maior intervalo sem chegada, devolvido como o lote que veio DEPOIS.
+
+    A serie vem em caixas de dez minutos. Dois vizinhos separados por mais de
+    dez minutos significam caixas vazias entre eles -- a transmissao parou.
+    Devolve o intervalo que comeca quando ela voltou e dura o mesmo tanto que
+    ficou parada, que e o lote a comparar com o resto.
+    """
+    if len(chegada) < 2:
+        return None
+    maior = timedelta(0)
+    volta: datetime | None = None
+    for (antes, _), (depois, _) in zip(chegada, chegada[1:]):
+        vazio = depois - antes - timedelta(minutes=10)
+        if vazio > maior:
+            maior, volta = vazio, depois
+    if volta is None or maior < SILENCIO_MINIMO:
+        return None
+    return volta, volta + maior
+
+
+def _janela_em_sql(
+    session: Session,
+    eleicao: int,
+    turno: int,
+    cargo: int,
+    numero: str,
+    inicio: datetime,
+    fim: datetime,
+) -> tuple[dict, dict]:
+    """Soma dentro e fora da janela no banco, nao em Python.
+
+    A janela e descoberta depois do laco por UF, e repetir a leitura de meio
+    milhao de secoes so para somar quatro numeros seria desperdicio. O voto do
+    candidato sai do JSONB pelo proprio Postgres.
+    """
+    do_candidato = func.coalesce(
+        func.cast(
+            SecaoResultado.por_candidato[numero].astext, sqltypes.BigInteger
+        ),
+        0,
+    )
+    dentro_da_janela = SecaoResultado.recebido_em.between(inicio, fim)
+    linhas = session.execute(
+        select(
+            dentro_da_janela.label("dentro"),
+            func.count().label("secoes"),
+            func.sum(SecaoResultado.comparecimento).label("comparecimento"),
+            func.sum(SecaoResultado.votos_nominais).label("nominais"),
+            func.sum(do_candidato).label("vencedor"),
+        )
+        .where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.recebido_em.is_not(None),
+        )
+        .group_by(dentro_da_janela)
+    ).all()
+
+    vazio = {"secoes": 0, "comparecimento": 0, "nominais": 0, "vencedor": 0}
+    dentro, fora = dict(vazio), dict(vazio)
+    for l in linhas:
+        alvo = dentro if l.dentro else fora
+        alvo["secoes"] = int(l.secoes or 0)
+        alvo["comparecimento"] = int(l.comparecimento or 0)
+        alvo["nominais"] = int(l.nominais or 0)
+        alvo["vencedor"] = int(l.vencedor or 0)
+    return dentro, fora
