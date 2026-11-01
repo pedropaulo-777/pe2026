@@ -271,3 +271,48 @@ def test_janela_vazia_nao_quebra():
     )
     assert j.secoes_dentro == 0
     assert "Nenhum boletim" in j.leitura
+
+
+# --- deteccao da pausa de transmissao ---------------------------------------
+#
+# Mora na camada de consulta porque depende da serie de chegada ja agregada,
+# mas a funcao e pura e o teste nao precisa de banco.
+
+
+def test_silencio_devolve_o_lote_que_veio_depois():
+    """A janela comeca quando a transmissao volta, nao quando ela para.
+
+    Dentro do silencio nao chegou nada -- comparar com o vazio nao mede coisa
+    alguma. O que se compara e o lote que voltou, pelo mesmo tanto de tempo
+    que ficou parado.
+    """
+    from painel.api.queries import _maior_silencio
+
+    serie = [
+        (datetime(2026, 10, 25, 17, 0), 10),
+        (datetime(2026, 10, 25, 17, 10), 20),
+        (datetime(2026, 10, 25, 19, 10), 99),
+        (datetime(2026, 10, 25, 19, 20), 5),
+    ]
+    assert _maior_silencio(serie) == (
+        datetime(2026, 10, 25, 19, 10),
+        datetime(2026, 10, 25, 21, 0),
+    )
+
+
+def test_silencio_ignora_respiro_de_uma_caixa():
+    from painel.api.queries import _maior_silencio
+
+    serie = [
+        (datetime(2026, 10, 25, 17, 0), 10),
+        (datetime(2026, 10, 25, 17, 20), 20),
+        (datetime(2026, 10, 25, 17, 30), 30),
+    ]
+    assert _maior_silencio(serie) is None
+
+
+def test_silencio_sem_serie_nao_quebra():
+    from painel.api.queries import _maior_silencio
+
+    assert _maior_silencio([]) is None
+    assert _maior_silencio([(datetime(2026, 10, 25, 17, 0), 1)]) is None
