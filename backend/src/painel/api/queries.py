@@ -1282,6 +1282,7 @@ def urna_do_pleito(
     lentos_emissao: list = []
     lentos_transmissao: list = []
     carga_tardia: list = []
+    carga_na_vespera = 0
     chegada: Counter = Counter()
     lotes: set[str] = set()
     dias: Counter = Counter()
@@ -1302,8 +1303,7 @@ def urna_do_pleito(
         # O fuso vem do proprio dado: a coluna e `timestamptz` e a comparacao
         # contra a vespera precisa dos dois lados no mesmo relogio.
         dias[quando.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
-    dia = max(dias, key=dias.get, default=None)
-    vespera = dia - timedelta(days=1) if dia is not None else None
+    pleito = max(dias, key=dias.get, default=None)
 
     for uf in ufs:
         urnas = _urnas_da_uf(session, eleicao, turno, cargo, uf)
@@ -1351,8 +1351,9 @@ def urna_do_pleito(
             if u.flashcard:
                 lotes.add(u.flashcard)
 
-        e = urna_mod.equipamento(urnas, vespera=vespera)
+        e = urna_mod.equipamento(urnas, pleito=pleito)
         carga_tardia.extend(e.carga_tardia[:limite_achados])
+        carga_na_vespera += e.carga_na_vespera
 
         cr = urna_mod.cronologia(urnas)
         cronologia_uf.extend(
@@ -1410,7 +1411,7 @@ def urna_do_pleito(
         "referencia": numero,
         "secoes": total["secoes"],
         "ufs": ufs,
-        "vespera": vespera.isoformat() if vespera else None,
+        "pleito": pleito.isoformat() if pleito else None,
         "censo": {
             "secoes": total["secoes"],
             "por_tipo": dict(total["por_tipo"]),
@@ -1448,6 +1449,7 @@ def urna_do_pleito(
             "urnas_distintas": len(onde_esta_a_urna),
             "repetidas": repetidas[:limite_achados],
             "sem_urna_eletronica": sem_urna_eletronica,
+            "carga_na_vespera": carga_na_vespera,
             "lotes_de_flashcard": len(lotes),
             "carga_tardia": [
                 _achado_cru(a) for a in carga_tardia[:limite_achados]

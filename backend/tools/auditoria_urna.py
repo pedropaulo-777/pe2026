@@ -72,8 +72,10 @@ def imprimir(d: dict) -> None:
     for r in e["repetidas"][:10]:
         print(f"      {r['urna']}  ->  {', '.join(r['secoes'])}")
     print(f"  lotes de flashcard          {e['lotes_de_flashcard']:,}".replace(",", "."))
-    print(f"  carga a partir da vespera   {len(e['carga_tardia'])}"
-          f"   (vespera {(d.get('vespera') or '')[:10]})")
+    print(f"  carga na vespera            {e['carga_na_vespera']:,}".replace(",", "."))
+    print(f"  carga no dia do pleito      {len(e['carga_tardia'])}"
+          f"   (pleito {(d.get('pleito') or '')[:10]})")
+    print(f"  secoes sem urna eletronica  {e['sem_urna_eletronica']}")
     for a in e["carga_tardia"][:10]:
         print(f"      {a['uf']} {a['municipio']} z{a['zona']} s{a['secao']}: {a['detalhe']}")
 

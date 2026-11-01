@@ -172,14 +172,21 @@ def test_equipamento_cala_quando_cada_secao_tem_sua_urna():
     assert e.urnas_distintas == 50
 
 
-def test_carga_a_partir_da_vespera_e_atencao():
-    vespera = datetime(2026, 10, 24)
-    urnas = [
-        _urna(i, carga_em=datetime(2026, 9, 20, 8, 0)) for i in range(10)
-    ] + [_urna(99, carga_em=datetime(2026, 10, 25, 6, 30))]
-    e = mod.equipamento(urnas, vespera=vespera)
-    assert len(e.carga_tardia) == 1
-    assert e.carga_tardia[0].secao == 99
+def test_carga_no_dia_do_pleito_e_achado_e_a_da_vespera_e_contagem():
+    """O corte era na vespera e enterrava o sinal.
+
+    Medido no 2o turno: 709 secoes carregadas na vespera contra 5 no dia. Com
+    o corte antigo a tela mostrava 714 achados para um sinal de 5.
+    """
+    pleito = datetime(2026, 10, 25)
+    urnas = (
+        [_urna(i, carga_em=datetime(2026, 9, 20, 8, 0)) for i in range(10)]
+        + [_urna(50 + i, carga_em=datetime(2026, 10, 24, 9, 0)) for i in range(3)]
+        + [_urna(99, carga_em=datetime(2026, 10, 25, 6, 30))]
+    )
+    e = mod.equipamento(urnas, pleito=pleito)
+    assert [a.secao for a in e.carga_tardia] == [99]
+    assert e.carga_na_vespera == 3
 
 
 def test_flashcard_entra_como_lote_nao_como_serie():
@@ -375,7 +382,7 @@ def test_pareado_ignora_secao_com_poucos_votos():
     assert a.secoes == 40
 
 
-def test_carga_tardia_tolera_fuso_de_um_lado_so():
+def test_carga_tolera_fuso_de_um_lado_so():
     """O banco devolve com fuso; um marco de teste, sem.
 
     Sem a normalizacao, a comparacao levantava TypeError no meio da bateria
@@ -384,11 +391,11 @@ def test_carga_tardia_tolera_fuso_de_um_lado_so():
     from datetime import timezone
 
     tz = timezone(timedelta(hours=-3))
-    vespera = datetime(2026, 10, 24, tzinfo=tz)
+    pleito = datetime(2026, 10, 25, tzinfo=tz)
     urnas = [
         _urna(i, carga_em=datetime(2026, 9, 20, 8, 0)) for i in range(10)
     ] + [_urna(99, carga_em=datetime(2026, 10, 25, 6, 30))]
-    e = mod.equipamento(urnas, vespera=vespera)
+    e = mod.equipamento(urnas, pleito=pleito)
     assert [a.secao for a in e.carga_tardia] == [99]
 
 

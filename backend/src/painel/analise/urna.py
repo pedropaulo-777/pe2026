@@ -71,7 +71,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from painel.analise.robusto import (
     Z_ATENCAO,
@@ -516,8 +516,10 @@ class AnaliseEquipamento:
     #: Mesmo numero entre secoes apuradas por junta. Nao e achado: ver
     #: `_tem_urna_eletronica`.
     repetidas_sem_urna: list[tuple[str, list[str]]]
-    #: Carga datada do dia do pleito ou depois.
+    #: Carga datada do dia do pleito ou depois. A da vespera e rotina e vai
+    #: so na contagem.
     carga_tardia: list[Achado]
+    carga_na_vespera: int
     #: Lotes de flashcard, para olhar concentracao por hardware.
     lotes: int
     maior_lote: int
@@ -545,9 +547,18 @@ def _tem_urna_eletronica(u: Urna) -> bool:
 
 
 def equipamento(
-    urnas: Sequence[Urna], *, vespera: datetime | None = None
+    urnas: Sequence[Urna], *, pleito: datetime | None = None
 ) -> AnaliseEquipamento:
-    """Identidade do equipamento e data da carga."""
+    """Identidade do equipamento e data da carga.
+
+    `pleito` e a meia-noite do dia da eleicao. Carga a partir dali e achado;
+    carga na vespera e so contada.
+
+    **O corte era na vespera e estava errado.** Medido no 2o turno: 709 secoes
+    carregadas em 24/10 contra 5 em 25/10. A vespera e a onda final de
+    preparacao e contingencia, e marcar 714 achados para um sinal de 5 e o
+    oposto de informar -- enterra o que importa debaixo do que e rotina.
+    """
     por_numero: dict[str, list[str]] = defaultdict(list)
     sem_urna: dict[str, list[str]] = defaultdict(list)
     for u in urnas:
@@ -565,15 +576,22 @@ def equipamento(
     repetidas = repetidos(por_numero)
 
     tardias: list[Achado] = []
-    if vespera is not None:
+    na_vespera = 0
+    if pleito is not None:
+        vespera = pleito - timedelta(days=1)
         for u in urnas:
-            if u.carga_em is None or _antes(u.carga_em, vespera):
+            if u.carga_em is None:
+                continue
+            if _antes(u.carga_em, vespera):
+                continue
+            if _antes(u.carga_em, pleito):
+                na_vespera += 1
                 continue
             tardias.append(
                 Achado(
                     u.chave, u.uf, u.municipio_nome, u.zona, u.secao,
-                    "carga_tardia", 0.0, "ATENCAO",
-                    f"carga em {u.carga_em:%d/%m %H:%M}, a partir da vespera",
+                    "carga_no_dia_do_pleito", 0.0, "ATENCAO",
+                    f"carga em {u.carga_em:%d/%m %H:%M}, no proprio dia",
                     u.comparecimento,
                 )
             )
@@ -584,6 +602,7 @@ def equipamento(
         repetidas=repetidas[:50],
         repetidas_sem_urna=repetidos(sem_urna)[:50],
         carga_tardia=tardias[:200],
+        carga_na_vespera=na_vespera,
         lotes=len(lotes),
         maior_lote=max(lotes.values(), default=0),
     )

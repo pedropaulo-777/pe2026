@@ -414,7 +414,7 @@ export type UrnaResposta = {
   referencia?: string;
   secoes: number;
   ufs: string[];
-  vespera?: string | null;
+  pleito?: string | null;
   censo?: {
     secoes: number;
     por_tipo: Record<string, number>;

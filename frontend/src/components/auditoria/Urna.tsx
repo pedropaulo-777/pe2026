@@ -477,8 +477,8 @@ function Achados({ d }: { d: UrnaResposta }) {
       itens: d.cronologia?.transmissao_lenta ?? [],
     },
     {
-      titulo: "Carga a partir da véspera",
-      nota: `véspera tomada como ${d.vespera?.slice(0, 10) ?? "—"}`,
+      titulo: "Carga no dia do pleito",
+      nota: `pleito tomado como ${d.pleito?.slice(0, 10) ?? "—"} · ${inteiro(d.equipamento?.carga_na_vespera ?? 0)} na véspera, que é rotina`,
       itens: d.equipamento?.carga_tardia ?? [],
     },
   ].filter((g) => g.itens.length > 0);
