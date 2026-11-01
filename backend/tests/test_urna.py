@@ -373,3 +373,20 @@ def test_pareado_ignora_secao_com_poucos_votos():
     pares = _pareado(n=40) + [_par(999, dt=0.5, df=0.5, votos=10)]
     a = mod.biometria_pareada(pares)
     assert a.secoes == 40
+
+
+def test_carga_tardia_tolera_fuso_de_um_lado_so():
+    """O banco devolve com fuso; um marco de teste, sem.
+
+    Sem a normalizacao, a comparacao levantava TypeError no meio da bateria
+    nacional -- e levantou, na primeira execucao real.
+    """
+    from datetime import timezone
+
+    tz = timezone(timedelta(hours=-3))
+    vespera = datetime(2026, 10, 24, tzinfo=tz)
+    urnas = [
+        _urna(i, carga_em=datetime(2026, 9, 20, 8, 0)) for i in range(10)
+    ] + [_urna(99, carga_em=datetime(2026, 10, 25, 6, 30))]
+    e = mod.equipamento(urnas, vespera=vespera)
+    assert [a.secao for a in e.carga_tardia] == [99]

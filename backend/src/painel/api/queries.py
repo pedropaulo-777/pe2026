@@ -1298,12 +1298,11 @@ def urna_do_pleito(
             SecaoResultado.encerrada_em.is_not(None),
         )
     ):
-        dias[quando.date()] += 1
+        # O fuso vem do proprio dado: a coluna e `timestamptz` e a comparacao
+        # contra a vespera precisa dos dois lados no mesmo relogio.
+        dias[quando.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
     dia = max(dias, key=dias.get, default=None)
-    vespera = (
-        datetime(dia.year, dia.month, dia.day) - timedelta(days=1)
-        if dia is not None else None
-    )
+    vespera = dia - timedelta(days=1) if dia is not None else None
 
     for uf in ufs:
         urnas = _urnas_da_uf(session, eleicao, turno, cargo, uf)

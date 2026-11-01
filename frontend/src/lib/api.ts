@@ -337,6 +337,17 @@ export function criarApi(amb: Ambiente) {
      * totalização dentro do intervalo com a de todo o resto. É assim que a
      * suspeita sobre a pausa na divulgação vira medida em vez de hipótese.
      */
+    /**
+     * Biometria contornada pareada entre dois turnos, seção a seção.
+     *
+     * `anterior` é obrigatório: o pareamento não existe sem os dois lados, e
+     * um padrão aqui esconderia a ausência em vez de dizê-la.
+     */
+    urnaPareada: (eleicao: number, turno: number, anterior: number) =>
+      buscar<UrnaPareadaResposta>(
+        `${amb.base}/analise/urna-pareada?eleicao=${eleicao}&turno=${turno}` +
+          `&eleicao_anterior=${anterior}`,
+      ),
     urna: (
       eleicao: number,
       turno: number,
@@ -351,6 +362,36 @@ export function criarApi(amb: Ambiente) {
       ),
   };
 }
+
+export type UrnaPareadaResposta = {
+  disponivel: boolean;
+  versao: string;
+  motivo?: string;
+  alvo?: string;
+  finalistas?: string[];
+  pares?: number;
+  utilizaveis?: number;
+  secoes_sem_par?: number;
+  secoes_sem_biometria?: number;
+  taxa_1?: number;
+  taxa_2?: number;
+  delta_taxa_mediano?: number;
+  delta_fatia_mediano?: number;
+  correlacao?: number;
+  correlacao_por_uf?: Record<string, number>;
+  amplitude_entre_decis?: number;
+  leitura?: string;
+  decis?: {
+    ordem: number;
+    delta_taxa_minimo: number;
+    delta_taxa_maximo: number;
+    secoes: number;
+    votos: number;
+    delta_fatia: number;
+  }[];
+  discrepantes?: AchadoUrna[];
+  discrepantes_total?: number;
+};
 
 /** Uma seção sinalizada por algum teste de urna. */
 export type AchadoUrna = {

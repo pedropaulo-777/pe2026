@@ -174,6 +174,22 @@ def _minutos(de: datetime | None, ate: datetime | None) -> float | None:
     return (ate - de).total_seconds() / 60.0
 
 
+def _antes(quando: datetime, marco: datetime) -> bool:
+    """Compara dois instantes tolerando um ingenuo e o outro com fuso.
+
+    O banco devolve com fuso; um marco construido em teste, sem. Os dois lados
+    descrevem o mesmo relogio -- o da urna, local --, entao a conversao certa
+    e empresta o fuso de quem tem para quem nao tem. Sem isto a comparacao
+    levanta TypeError no meio da bateria, que foi exatamente o que aconteceu.
+    """
+    if (quando.tzinfo is None) != (marco.tzinfo is None):
+        if quando.tzinfo is None:
+            quando = quando.replace(tzinfo=marco.tzinfo)
+        else:
+            marco = marco.replace(tzinfo=quando.tzinfo)
+    return quando < marco
+
+
 @dataclass(frozen=True)
 class Achado:
     """Uma secao sinalizada, com o porque em numero e em palavra."""
@@ -520,7 +536,7 @@ def equipamento(
     tardias: list[Achado] = []
     if vespera is not None:
         for u in urnas:
-            if u.carga_em is None or u.carga_em < vespera:
+            if u.carga_em is None or _antes(u.carga_em, vespera):
                 continue
             tardias.append(
                 Achado(
