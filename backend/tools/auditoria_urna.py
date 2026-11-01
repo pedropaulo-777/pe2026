@@ -10,6 +10,8 @@ requisito do projeto, nao conveniencia.
     ./.venv/bin/python tools/auditoria_urna.py --eleicao 6258 --turno 2
     ./.venv/bin/python tools/auditoria_urna.py --eleicao 6257 --turno 1
     ./.venv/bin/python tools/auditoria_urna.py --eleicao 6258 --turno 2 \
+        --anterior 6257
+    ./.venv/bin/python tools/auditoria_urna.py --eleicao 6258 --turno 2 \
         --janela "2026-10-25 19:00" "2026-10-25 21:00"
 
 Sem `--janela`, a propria serie de chegada aponta uma: o maior silencio da
@@ -143,12 +145,51 @@ def imprimir(d: dict) -> None:
         print(f"  diferenca        {pp(j['fatia_dentro'] - j['fatia_fora'])}")
 
 
+def imprimir_pareado(d: dict) -> None:
+    titulo("6. biometria pareada: a mesma secao nos dois turnos")
+    if not d.get("disponivel"):
+        print(f"  Indisponivel: {d.get('motivo', 'sem pares')}.")
+        return
+    print(f"  pares formados              {d['pares']:,}".replace(",", "."))
+    print(f"  utilizaveis                 {d['utilizaveis']:,}".replace(",", "."))
+    print(f"  secoes sem par no 1o turno  {d['secoes_sem_par']:,}".replace(",", "."))
+    print(f"  secoes sem biometria        {d['secoes_sem_biometria']:,}".replace(",", "."))
+    print(f"  taxa 1o turno               {pct(d['taxa_1'])}")
+    print(f"  taxa 2o turno               {pct(d['taxa_2'])}")
+    print(f"  variacao mediana da taxa    {pp(d['delta_taxa_mediano'])}")
+    print(f"  deslocamento mediano        {pp(d['delta_fatia_mediano'])}  "
+          f"(fatia de {d['alvo']} entre os finalistas)")
+    print(f"  correlacao entre as duas    {d['correlacao']:+.4f}")
+    print(f"  decil 10 menos decil 1      {pp(d['amplitude_entre_decis'])}")
+    print()
+    print("  decil   variacao da taxa        secoes          votos   deslocamento")
+    for x in d["decis"]:
+        print(
+            f"   {x['ordem']:>3}   {pp(x['delta_taxa_minimo']):>9} a "
+            f"{pp(x['delta_taxa_maximo']):>9}   {x['secoes']:>8,}   "
+            f"{x['votos']:>12,}   {pp(x['delta_fatia']):>9}".replace(",", ".")
+        )
+    print()
+    print(f"  secoes com as DUAS grandezas subindo fora da curva: "
+          f"{d['discrepantes_total']:,}".replace(",", "."))
+    for a in d["discrepantes"][:10]:
+        print(f"      z{a['escore']:>6.1f}  {a['uf']} {a['municipio']} "
+              f"z{a['zona']} s{a['secao']}: {a['detalhe']}")
+    print()
+    print(f"  LEITURA: {d['leitura']}")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--eleicao", type=int, required=True)
     p.add_argument("--turno", type=int, required=True)
     p.add_argument("--cargo", type=int, default=1)
     p.add_argument("--numero", default=None)
+    p.add_argument(
+        "--anterior", type=int, default=None,
+        help="eleicao do turno anterior; liga a bateria pareada",
+    )
+    p.add_argument("--turno-anterior", type=int, default=1)
     p.add_argument(
         "--janela", nargs=2, metavar=("INICIO", "FIM"), default=None,
         help="instantes no formato 'AAAA-MM-DD HH:MM'",
@@ -165,10 +206,22 @@ def main() -> int:
             sessao, args.eleicao, args.turno, args.cargo, args.numero,
             janela_inicio=janela[0], janela_fim=janela[1],
         )
+        par = (
+            queries.urna_pareada(
+                sessao, args.cargo, args.eleicao, args.turno,
+                args.anterior, args.turno_anterior,
+            )
+            if args.anterior else None
+        )
 
     imprimir(d)
+    if par is not None:
+        imprimir_pareado(par)
     if args.json:
-        args.json.write_text(json.dumps(d, indent=2, default=str), encoding="utf-8")
+        args.json.write_text(
+            json.dumps({"pleito": d, "pareado": par}, indent=2, default=str),
+            encoding="utf-8",
+        )
         print(f"\nbruto em {args.json}")
     return 0
 

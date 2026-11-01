@@ -360,6 +360,36 @@ async def analise_urna(
     )
 
 
+@app.get("/analise/urna-pareada", tags=["analise"])
+async def analise_urna_pareada(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=2),
+    eleicao_anterior: int = Query(...),
+    turno_anterior: int = Query(default=1),
+    cargo: int | None = Query(default=None),
+) -> dict:
+    """Biometria contornada pareada entre dois turnos, secao a secao.
+
+    **Nao e resultado oficial e nao conclui fraude.** E o teste mais sensivel
+    desta camada: a mesma secao tem a mesma populacao e a mesma digital nos
+    dois turnos, e pareando cancela-se a variacao estrutural que afoga o
+    teste nacional. Pergunta se as secoes onde a conferencia de identidade
+    passou a ser mais contornada sao as secoes onde o voto mais andou.
+
+    Exige a carga de secoes com os campos de urna nos DOIS pleitos.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    return queries.urna_pareada(
+        session,
+        cargo or padrao_cargo,
+        eleicao or padrao_eleicao,
+        turno,
+        eleicao_anterior,
+        turno_anterior,
+    )
+
+
 @app.get("/analise/boletins", tags=["analise"])
 async def analise_boletins(
     session: Session = Depends(get_session),

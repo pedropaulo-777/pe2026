@@ -1560,3 +1560,185 @@ def _janela_em_sql(
         alvo["nominais"] = int(l.nominais or 0)
         alvo["vencedor"] = int(l.vencedor or 0)
     return dentro, fora
+
+
+def _secoes_cruas(
+    session: Session, eleicao: int, turno: int, cargo: int, uf: str
+) -> dict[tuple[str, int, int], dict]:
+    """Secoes de uma UF, so com as colunas que o pareamento usa.
+
+    Nao reaproveita `_urnas_da_uf` de proposito: pareando Sao Paulo seriam
+    180 mil objetos de vinte e seis campos vivos ao mesmo tempo, e aqui bastam
+    seis colunas por secao.
+    """
+    linhas = session.execute(
+        select(
+            SecaoResultado.municipio,
+            SecaoResultado.municipio_nome,
+            SecaoResultado.zona,
+            SecaoResultado.secao,
+            SecaoResultado.comparecimento,
+            SecaoResultado.biometria_sem_habilitacao,
+            SecaoResultado.por_candidato,
+        ).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.uf == uf,
+        )
+    )
+    return {
+        (l.municipio, l.zona, l.secao): {
+            "nome": l.municipio_nome,
+            "comparecimento": l.comparecimento,
+            "biometria": l.biometria_sem_habilitacao,
+            "votos": {k: int(v) for k, v in (l.por_candidato or {}).items()},
+        }
+        for l in linhas
+    }
+
+
+def urna_pareada(
+    session: Session,
+    cargo: int,
+    eleicao: int,
+    turno: int,
+    eleicao_anterior: int,
+    turno_anterior: int = 1,
+    *,
+    limite_achados: int = 50,
+) -> dict:
+    """Biometria contornada pareada entre dois turnos, secao a secao.
+
+    A fatia de cada candidato e tomada ENTRE OS DOIS FINALISTAS, nunca sobre
+    os validos: no 1o turno havia doze candidatos, e dividir pelos validos de
+    cada turno compararia uma disputa de doze com uma de dois.
+
+    O pareamento e feito dentro da UF porque a chave da secao e local, e isso
+    tambem limita a memoria a duas UFs por vez.
+    """
+    ufs = [
+        u for (u,) in session.execute(
+            select(SecaoResultado.uf)
+            .where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+            )
+            .distinct()
+            .order_by(SecaoResultado.uf)
+        )
+    ]
+    if not ufs:
+        return {"disponivel": False, "versao": urna_mod.VERSAO, "motivo": "sem secoes"}
+
+    finalistas = _dois_finalistas(session, eleicao, turno, cargo, ufs)
+    if len(finalistas) < 2:
+        return {
+            "disponivel": False,
+            "versao": urna_mod.VERSAO,
+            "motivo": "menos de dois candidatos",
+        }
+    alvo = finalistas[0]
+
+    pares: list[urna_mod.ParDeUrna] = []
+    sem_par = 0
+    sem_biometria = 0
+    for uf in ufs:
+        antes = _secoes_cruas(session, eleicao_anterior, turno_anterior, cargo, uf)
+        depois = _secoes_cruas(session, eleicao, turno, cargo, uf)
+        for chave, d2 in depois.items():
+            d1 = antes.get(chave)
+            if d1 is None:
+                sem_par += 1
+                continue
+            if d1["biometria"] is None or d2["biometria"] is None:
+                sem_biometria += 1
+                continue
+            f1 = _fatia_entre(d1["votos"], finalistas, alvo)
+            f2 = _fatia_entre(d2["votos"], finalistas, alvo)
+            if f1 is None or f2 is None:
+                continue
+            municipio, zona, secao = chave
+            pares.append(
+                urna_mod.ParDeUrna(
+                    chave=f"{uf}-{municipio}-{zona}-{secao}",
+                    uf=uf,
+                    municipio_nome=d2["nome"],
+                    zona=zona,
+                    secao=secao,
+                    taxa_1=(
+                        d1["biometria"] / d1["comparecimento"]
+                        if d1["comparecimento"] > 0 else 0.0
+                    ),
+                    taxa_2=(
+                        d2["biometria"] / d2["comparecimento"]
+                        if d2["comparecimento"] > 0 else 0.0
+                    ),
+                    fatia_1=f1,
+                    fatia_2=f2,
+                    comparecimento_1=d1["comparecimento"],
+                    comparecimento_2=d2["comparecimento"],
+                    votos_finalistas_2=sum(
+                        d2["votos"].get(n, 0) for n in finalistas
+                    ),
+                )
+            )
+
+    a = urna_mod.biometria_pareada(pares)
+    return {
+        "disponivel": a.secoes > 0,
+        "versao": a.versao,
+        "alvo": alvo,
+        "finalistas": finalistas,
+        "pares": len(pares),
+        "utilizaveis": a.secoes,
+        "secoes_sem_par": sem_par,
+        "secoes_sem_biometria": sem_biometria,
+        "taxa_1": a.taxa_1,
+        "taxa_2": a.taxa_2,
+        "delta_taxa_mediano": a.delta_taxa_mediano,
+        "delta_fatia_mediano": a.delta_fatia_mediano,
+        "correlacao": a.correlacao,
+        "correlacao_por_uf": a.correlacao_por_uf,
+        "amplitude_entre_decis": a.amplitude_entre_decis,
+        "leitura": a.leitura,
+        "decis": [
+            {
+                "ordem": d.ordem,
+                "delta_taxa_minimo": d.delta_taxa_minimo,
+                "delta_taxa_maximo": d.delta_taxa_maximo,
+                "secoes": d.secoes,
+                "votos": d.votos,
+                "delta_fatia": d.delta_fatia,
+            }
+            for d in a.decis
+        ],
+        "discrepantes": [_achado_cru(x) for x in a.discrepantes[:limite_achados]],
+        "discrepantes_total": len(a.discrepantes),
+    }
+
+
+def _dois_finalistas(
+    session: Session, eleicao: int, turno: int, cargo: int, ufs: list[str]
+) -> list[str]:
+    total: dict[str, int] = {}
+    for uf in ufs:
+        for (pc,) in session.execute(
+            select(SecaoResultado.por_candidato).where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+                SecaoResultado.uf == uf,
+            )
+        ):
+            for n, v in (pc or {}).items():
+                total[n] = total.get(n, 0) + int(v)
+    return [n for n, _ in sorted(total.items(), key=lambda p: -p[1])[:2]]
+
+
+def _fatia_entre(
+    votos: dict[str, int], finalistas: list[str], alvo: str
+) -> float | None:
+    soma = sum(votos.get(n, 0) for n in finalistas)
+    return votos.get(alvo, 0) / soma if soma > 0 else None
