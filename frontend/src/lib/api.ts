@@ -452,6 +452,10 @@ export type UrnaResposta = {
   equipamento?: {
     urnas_distintas: number;
     repetidas: { urna: string; secoes: string[] }[];
+    /** Seções contadas por junta, sem urna eletrônica: fora do teste. */
+    sem_urna_eletronica: number;
+    /** Carga na véspera é a onda de preparação final: conta, não acusa. */
+    carga_na_vespera: number;
     lotes_de_flashcard: number;
     carga_tardia: AchadoUrna[];
   };
