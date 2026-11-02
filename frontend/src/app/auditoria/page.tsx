@@ -11,6 +11,7 @@ import {
   type ContaFechada,
   type ForenseResposta,
   type PareadoResposta,
+  type InsercaoResposta,
   type UrnaPareadaResposta,
   type UrnaResposta,
 } from "@/lib/api";
@@ -18,6 +19,7 @@ import { inteiro } from "@/lib/format";
 import { corCandidato, nomeExibicao } from "@/lib/tema";
 import { Pareado } from "@/components/auditoria/Pareado";
 import { Urna, UrnaPareada } from "@/components/auditoria/Urna";
+import { Insercao } from "@/components/auditoria/Insercao";
 import {
   Boletins,
   CorrelacoesPorUf,
@@ -62,6 +64,7 @@ export default function PaginaAuditoria() {
   const [par, setPar] = useState<PareadoResposta | null>(null);
   const [urna, setUrna] = useState<UrnaResposta | null>(null);
   const [urnaPar, setUrnaPar] = useState<UrnaPareadaResposta | null>(null);
+  const [ins, setIns] = useState<InsercaoResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,6 +75,7 @@ export default function PaginaAuditoria() {
     setPar(null);
     setUrna(null);
     setUrnaPar(null);
+    setIns(null);
     setErro(null);
     const api = criarApi(ambiente);
     const anterior = AMBIENTES.find(
@@ -93,6 +97,7 @@ export default function PaginaAuditoria() {
       // Sem janela: o próprio backend acha a maior pausa da transmissão e
       // compara o lote que voltou depois dela com o resto.
       api.urna(ele, turno).then((d) => vivo && setUrna(d)).catch(() => undefined);
+      api.insercao(ele, turno).then((d) => vivo && setIns(d)).catch(() => undefined);
       if (anterior) {
         api
           .urnaPareada(ele, turno, anterior)
@@ -178,6 +183,7 @@ export default function PaginaAuditoria() {
             p={par}
             u={urna}
             up={urnaPar}
+            ins={ins}
           />
       )}
     </main>
@@ -213,6 +219,7 @@ function Relatorio({
   p,
   u,
   up,
+  ins,
 }: {
   d: AuditoriaResposta;
   f: ForenseResposta | null;
@@ -220,6 +227,7 @@ function Relatorio({
   p: PareadoResposta | null;
   u: UrnaResposta | null;
   up: UrnaPareadaResposta | null;
+  ins: InsercaoResposta | null;
 }) {
   const contasFecham = d.contas.length > 0 && d.contas.every((c) => c.fecha);
   const viraria = d.cenarios.some((c) => c.muda_o_vencedor);
@@ -409,6 +417,19 @@ function Relatorio({
 
       <Secao
         n="7"
+        forca="força probatória: ALTA contra inserção apressada; CEGA para inserção difusa"
+        titulo="DADO INSERIDO E CARIMBADO PARA TRÁS"
+        sub="Hipótese adversarial explícita: alguém fabricou boletins durante a pausa de transmissão e os injetou com hora anterior. Quem faz isso precisa inventar hora — e hora inventada tem outra textura; precisa que a aritmética do tempo feche; e precisa enfiar o lote em algum ponto da fila de chegada. É o terceiro que decide: um lote inserido ocupa faixa contígua e produz degrau, não rampa."
+      >
+        {ins ? (
+          <Insercao d={ins} />
+        ) : (
+          <Nota>carregando a busca por inserção</Nota>
+        )}
+      </Secao>
+
+      <Secao
+        n="8"
         forca="força probatória: A MAIOR DISPONÍVEL AQUI"
         titulo="DUAS ORIGENS INDEPENDENTES"
         sub="O único teste que não verifica uma fonte contra ela mesma. A divulgação sai de resultados.tse.jus.br durante a noite; os boletins saem do portal de dados abertos, depois, por outro caminho. Divergência é achado forte. Convergência é necessária e não suficiente."
@@ -417,7 +438,7 @@ function Relatorio({
       </Secao>
 
       <Secao
-        n="8"
+        n="9"
         forca=""
         titulo="O QUE ESTA AUDITORIA NÃO RESPONDE"
         sub="Está aqui por desenho. Relatório que só mostra o que passou no teste convida a ler “passou” como “está provado”."

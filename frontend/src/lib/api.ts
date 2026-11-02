@@ -348,6 +348,18 @@ export function criarApi(amb: Ambiente) {
         `${amb.base}/analise/urna-pareada?eleicao=${eleicao}&turno=${turno}` +
           `&eleicao_anterior=${anterior}`,
       ),
+    /**
+     * Bateria contra dado inserido e carimbado para trás.
+     *
+     * O `controle` é o outro turno: sem ele, o degrau de cada UF fica sem a
+     * referência que separa "esta UF transmite assim" de "esta UF transmitiu
+     * assim desta vez".
+     */
+    insercao: (eleicao: number, turno: number, controle?: number) =>
+      buscar<InsercaoResposta>(
+        `${amb.base}/analise/insercao?eleicao=${eleicao}&turno=${turno}` +
+          (controle ? `&eleicao_controle=${controle}` : ""),
+      ),
     urna: (
       eleicao: number,
       turno: number,
@@ -394,6 +406,70 @@ export type UrnaPareadaResposta = {
   }[];
   discrepantes?: AchadoUrna[];
   discrepantes_total?: number;
+};
+
+export type InsercaoResposta = {
+  disponivel: boolean;
+  versao: string;
+  gravado_em?: string | null;
+  ao_vivo?: boolean;
+  eleicao?: number;
+  turno?: number;
+  alvo?: string;
+  secoes?: number;
+  leitura?: string;
+  amplitude_nacional?: number;
+  maior_degrau_nacional?: number;
+  curva_nacional?: {
+    ordem: number;
+    de: string;
+    ate: string;
+    secoes: number;
+    votos: number;
+    fatia_alvo: number;
+  }[];
+  degraus_nacionais?: {
+    entre: number;
+    salto: number;
+    instante: string;
+    votos_depois: number;
+  }[];
+  por_uf?: {
+    uf: string;
+    secoes: number;
+    amplitude: number;
+    maior_degrau: number;
+    degrau_controle: number | null;
+    excesso: number;
+    curva: number[];
+  }[];
+  degraus_marcados?: {
+    uf: string;
+    entre: number;
+    salto: number;
+    instante: string;
+    votos_depois: number;
+    escore: number;
+    classe: string;
+  }[];
+  texturas?: {
+    campo: string;
+    amostra: number;
+    qui_quadrado: number;
+    maior_desvio: number;
+    segundo_zero: number;
+    distintos: number;
+    maior_simultaneidade: number;
+    leitura: string;
+  }[];
+  impossibilidades?: {
+    tipo: string;
+    secoes: number;
+    votos: number;
+    por_uf: Record<string, number>;
+    pior: string;
+    explicacao: string;
+  }[];
 };
 
 /** Uma seção sinalizada por algum teste de urna. */
