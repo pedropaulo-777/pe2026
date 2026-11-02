@@ -572,10 +572,24 @@ export function UrnaPareada({ d }: { d: UrnaPareadaResposta }) {
   const decis = d.decis ?? [];
   const alvo = d.alvo ?? "";
   const cor = corCandidato(alvo).cor;
-  const extremo = Math.max(
-    ...decis.map((x) => Math.abs(x.delta_fatia)),
-    0.001,
-  );
+
+  /**
+   * As barras mostram o desvio de cada décimo em relação à deriva nacional,
+   * e não o deslocamento absoluto.
+   *
+   * Desenhado em absoluto, o gráfico era inútil: os dez décimos valem entre
+   * +2,70 e +3,07 pontos, então as dez barras saíam da mesma altura e a
+   * figura não dizia nada. O que o teste mede é a DIFERENÇA entre os décimos
+   * — se as seções onde a biometria falhou mais andaram diferente das
+   * outras. Subtraindo a deriva comum, a linha do zero passa a ser "andou
+   * como o país" e qualquer gradiente aparece. O valor absoluto continua no
+   * tooltip e na legenda.
+   */
+  const deriva =
+    decis.reduce((s, x) => s + x.delta_fatia * x.votos, 0) /
+    (decis.reduce((s, x) => s + x.votos, 0) || 1);
+  const desvio = (x: { delta_fatia: number }) => x.delta_fatia - deriva;
+  const extremo = Math.max(...decis.map((x) => Math.abs(desvio(x))), 0.0005);
   const altura = 160;
   const meio = altura / 2;
 
@@ -617,9 +631,10 @@ export function UrnaPareada({ d }: { d: UrnaPareadaResposta }) {
         </p>
         <p className="mt-0.5 text-[10px] leading-snug text-[var(--texto-fraco)]">
           Seções ordenadas pelo quanto a conferência de identidade passou a
-          falhar mais do 1º para o 2º turno. A altura é o quanto a fatia de{" "}
-          {nomeExibicao(alvo, alvo)} entre os dois finalistas andou naquele
-          décimo, ponderada pelos votos.
+          falhar mais do 1º para o 2º turno. A linha do zero é a deriva
+          nacional de {pp(deriva)} na fatia de {nomeExibicao(alvo, alvo)} entre
+          os dois finalistas; as barras são o quanto cada décimo se afastou
+          dela. Barras curtas significam que todos os décimos andaram junto.
         </p>
 
         <div
@@ -631,8 +646,9 @@ export function UrnaPareada({ d }: { d: UrnaPareadaResposta }) {
             style={{ top: meio }}
           />
           {decis.map((x) => {
-            const h = (Math.abs(x.delta_fatia) / extremo) * (meio - 10);
-            const positivo = x.delta_fatia >= 0;
+            const v = desvio(x);
+            const h = (Math.abs(v) / extremo) * (meio - 10);
+            const positivo = v >= 0;
             return (
               <div
                 key={x.ordem}
@@ -640,7 +656,8 @@ export function UrnaPareada({ d }: { d: UrnaPareadaResposta }) {
                 title={
                   `Décimo ${x.ordem} · biometria ${pp(x.delta_taxa_minimo)} a ` +
                   `${pp(x.delta_taxa_maximo)} · ${inteiro(x.secoes)} seções · ` +
-                  `${inteiro(x.votos)} votos · voto ${pp(x.delta_fatia)}`
+                  `${inteiro(x.votos)} votos · voto ${pp(x.delta_fatia)} ` +
+                  `(${pp(v)} contra a deriva nacional)`
                 }
               >
                 <div
