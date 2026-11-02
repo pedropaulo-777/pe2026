@@ -546,3 +546,62 @@ class AnaliseRun(Base):
         ),
         Index("ix_analise_run_recorte", "camada", "eleicao", "turno", "cargo"),
     )
+
+
+class CorrespondenciaEsperada(Base):
+    """Qual urna, com qual carga, deveria atender cada secao.
+
+    **Publicada antes do pleito.** E a unica fonte do TSE anterior a votacao
+    que diz algo verificavel sobre o que aconteceria depois; todo o resto do
+    banco e posterior. Comparar esta tabela com `secao_resultados` e o unico
+    cruzamento disponivel entre um documento de antes e um de depois, e por
+    isso nao e circular como a conferencia boletim x divulgacao.
+
+    Guarda tambem a cadeia de custodia da preparacao -- maquina que gerou a
+    midia, serie do TPM dela, flash card usado --, que e onde um ataque a
+    preparacao teria de passar e, portanto, onde ele se concentraria.
+    """
+
+    __tablename__ = "correspondencias_esperadas"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    turno: Mapped[int] = mapped_column(Integer)
+
+    uf: Mapped[str] = mapped_column(String(2))
+    municipio: Mapped[str] = mapped_column(String(8))
+    municipio_nome: Mapped[str] = mapped_column(String(128), default="")
+    zona: Mapped[int] = mapped_column(Integer)
+    secao: Mapped[int] = mapped_column(Integer)
+    local: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    urna: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    carga: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    flashcard: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    carga_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    #: '*' nova, 'N' nao alterada, 'S' alterada -- entre a primeira e a
+    #: segunda geracao da lista, nao no dia do pleito.
+    alterada: Mapped[str | None] = mapped_column(String(1), nullable=True)
+
+    maquina_geracao: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tpm_geracao: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    maquina_transmissao: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    tpm_transmissao: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    coletado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "turno", "uf", "municipio", "zona", "secao",
+            name="uq_correspondencia_esperada",
+        ),
+        Index("ix_correspondencia_recorte", "turno", "uf"),
+        Index("ix_correspondencia_maquina", "maquina_geracao"),
+        Index("ix_correspondencia_flashcard", "flashcard"),
+    )
