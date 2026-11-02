@@ -605,3 +605,71 @@ class CorrespondenciaEsperada(Base):
         Index("ix_correspondencia_maquina", "maquina_geracao"),
         Index("ix_correspondencia_flashcard", "flashcard"),
     )
+
+
+class HistoricoSecao(Base):
+    """Uma secao de uma eleicao passada, no formato minimo que os testes usam.
+
+    ## Por que guardar historico
+
+    Todo numero de auditoria precisa de uma pergunta implicita: "grande
+    comparado a que?". Sem serie historica, a resposta vira opiniao -- 1,41 pp
+    de degrau parece pouco, +5,01 pp de excesso parece muito, e nao ha como
+    saber. Com a serie, a pergunta fica respondivel: o 2o turno de 2026 cai
+    dentro ou fora da distribuicao dos pleitos de 1998 a 2022, medidos pelo
+    mesmo codigo?
+
+    ## Por que esta forma e nao o dado bruto
+
+    O arquivo de secao do TSE tem uma linha por candidato por secao. Guardar
+    tudo seria dezenas de milhoes de linhas num servidor de 2 GB de RAM. Os
+    testes forenses de eleicao usam, no fundo, cinco numeros por secao:
+    quantos podiam votar, quantos votaram, e quantos votos cada um dos dois
+    primeiros colocados teve. Entao e isso que a tabela guarda, com o terceiro
+    colocado a mais para os primeiros turnos.
+
+    A reducao e feita no coletor e e ela que permite 1998-2022 caber junto de
+    2026. O dado bruto continua no TSE: o coletor pode ser rodado de novo.
+    """
+
+    __tablename__ = "historico_secoes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+    ano: Mapped[int] = mapped_column(Integer)
+    turno: Mapped[int] = mapped_column(Integer)
+    #: 1 Presidente, 3 Governador, 11 Prefeito -- codigo do TSE.
+    cargo: Mapped[int] = mapped_column(Integer)
+
+    uf: Mapped[str] = mapped_column(String(2))
+    municipio: Mapped[str] = mapped_column(String(8))
+    zona: Mapped[int] = mapped_column(Integer)
+    secao: Mapped[int] = mapped_column(Integer)
+
+    aptos: Mapped[int] = mapped_column(Integer, default=0)
+    comparecimento: Mapped[int] = mapped_column(Integer, default=0)
+    nominais: Mapped[int] = mapped_column(Integer, default=0)
+    brancos: Mapped[int] = mapped_column(Integer, default=0)
+    nulos: Mapped[int] = mapped_column(Integer, default=0)
+
+    #: Numeros dos tres mais votados na circunscricao (nao na secao), para que
+    #: a mesma coluna signifique o mesmo candidato em todas as secoes.
+    nr_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    votos_a: Mapped[int] = mapped_column(Integer, default=0)
+    nr_b: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    votos_b: Mapped[int] = mapped_column(Integer, default=0)
+    nr_c: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    votos_c: Mapped[int] = mapped_column(Integer, default=0)
+
+    coletado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "ano", "turno", "cargo", "uf", "municipio", "zona", "secao",
+            name="uq_historico_secao",
+        ),
+        Index("ix_historico_pleito", "ano", "turno", "cargo"),
+        Index("ix_historico_uf", "ano", "turno", "cargo", "uf"),
+    )
