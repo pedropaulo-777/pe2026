@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import math
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from painel.analise import anomalias
 from painel.analise import auditoria as auditoria_mod
 from painel.analise import blocos as blocos_mod
 from painel.analise import forense
+from painel.analise import insercao
 from painel.analise import pareado
 from painel.analise import urna as urna_mod
 from painel.config import get_settings
@@ -1822,4 +1823,209 @@ def analise_gravada(
         "gravado_em": linha.criado_em.isoformat(),
         "segundos": float(linha.segundos) if linha.segundos is not None else None,
         "ao_vivo": False,
+    }
+
+
+def _chegadas_do_pleito(
+    session: Session, eleicao: int, turno: int, cargo: int, alvo: str
+) -> list:
+    """Fila de chegada do pleito, so com o que o teste de degrau usa."""
+    do_alvo = func.coalesce(
+        func.cast(SecaoResultado.por_candidato[alvo].astext, sqltypes.BigInteger),
+        0,
+    )
+    linhas = session.execute(
+        select(
+            SecaoResultado.uf,
+            SecaoResultado.municipio,
+            SecaoResultado.zona,
+            SecaoResultado.secao,
+            SecaoResultado.recebido_em,
+            SecaoResultado.votos_nominais,
+            do_alvo.label("do_alvo"),
+        ).where(
+            SecaoResultado.eleicao == eleicao,
+            SecaoResultado.turno == turno,
+            SecaoResultado.cargo == cargo,
+            SecaoResultado.recebido_em.is_not(None),
+            SecaoResultado.votos_nominais > 0,
+        )
+    )
+    return [
+        insercao.Chegada(
+            uf=l.uf, municipio=l.municipio, zona=l.zona, secao=l.secao,
+            recebido_em=l.recebido_em, votos=l.votos_nominais,
+            do_alvo=int(l.do_alvo),
+        )
+        for l in linhas
+    ]
+
+
+#: Campos de hora cuja textura e medida.
+CAMPOS_DE_HORA = ("encerrada_em", "emitido_em", "recebido_em")
+
+
+def _texturas(session: Session, eleicao: int, turno: int, cargo: int) -> list:
+    """Uma passada por campo, carregando so a coluna daquele campo."""
+    saida = []
+    for nome in CAMPOS_DE_HORA:
+        coluna = getattr(SecaoResultado, nome)
+        instantes = [
+            q for (q,) in session.execute(
+                select(coluna).where(
+                    SecaoResultado.eleicao == eleicao,
+                    SecaoResultado.turno == turno,
+                    SecaoResultado.cargo == cargo,
+                    coluna.is_not(None),
+                )
+            )
+        ]
+        saida.append(insercao.textura(nome, instantes))
+    return saida
+
+
+def _impossibilidades_de_tempo(
+    session: Session, eleicao: int, turno: int, cargo: int
+) -> list:
+    """So as linhas que violam, filtradas no banco.
+
+    A regra fica no modulo de analise, que e onde ela e testada; o banco so
+    evita trazer meio milhao de linhas de cinco datas para contar algumas
+    centenas de violacoes.
+    """
+    S = SecaoResultado
+    violacao = or_(
+        S.recebido_em < S.emitido_em,
+        S.emitido_em < S.encerrada_em,
+        S.encerrada_em < S.aberta_em,
+        S.carga_em > S.aberta_em,
+    )
+    linhas = session.execute(
+        select(
+            S.uf, S.votos_nominais, S.aberta_em, S.encerrada_em,
+            S.emitido_em, S.recebido_em, S.carga_em,
+        ).where(
+            S.eleicao == eleicao, S.turno == turno, S.cargo == cargo, violacao
+        )
+    )
+    return insercao.impossibilidades([dict(l._mapping) for l in linhas])
+
+
+def insercao_do_pleito(
+    session: Session,
+    eleicao: int,
+    turno: int,
+    cargo: int,
+    alvo: str | None = None,
+    *,
+    eleicao_controle: int | None = None,
+    turno_controle: int = 1,
+    limite: int = 30,
+) -> dict:
+    """Bateria contra dado inserido e carimbado para tras.
+
+    `eleicao_controle` liga a comparacao com o outro turno, que e o que separa
+    "esta UF transmite assim" de "esta UF transmitiu assim desta vez".
+    """
+    ufs = [
+        u for (u,) in session.execute(
+            select(SecaoResultado.uf)
+            .where(
+                SecaoResultado.eleicao == eleicao,
+                SecaoResultado.turno == turno,
+                SecaoResultado.cargo == cargo,
+            )
+            .distinct()
+        )
+    ]
+    if not ufs:
+        return {"disponivel": False, "versao": insercao.VERSAO}
+
+    if alvo is None:
+        alvo = _mais_votado_nas_secoes(session, eleicao, turno, cargo, ufs)
+
+    chegadas = _chegadas_do_pleito(session, eleicao, turno, cargo, alvo)
+    controle = None
+    if eleicao_controle is not None:
+        por_uf: dict[str, list] = defaultdict(list)
+        for c in _chegadas_do_pleito(
+            session, eleicao_controle, turno_controle, cargo, alvo
+        ):
+            por_uf[c.uf].append(c)
+        controle = dict(por_uf)
+
+    r = insercao.analisar(
+        chegadas, alvo,
+        controle_por_uf=controle,
+        texturas=_texturas(session, eleicao, turno, cargo),
+        impossiveis=_impossibilidades_de_tempo(session, eleicao, turno, cargo),
+    )
+
+    def fatia_crua(f) -> dict:
+        return {
+            "ordem": f.ordem, "de": f.de.isoformat(), "ate": f.ate.isoformat(),
+            "secoes": f.secoes, "votos": f.votos, "fatia_alvo": f.fatia_alvo,
+        }
+
+    return {
+        "disponivel": True,
+        "versao": r.versao,
+        "eleicao": eleicao,
+        "turno": turno,
+        "alvo": alvo,
+        "secoes": r.secoes,
+        "parametros": r.parametros,
+        "leitura": r.leitura,
+        "amplitude_nacional": r.amplitude_nacional,
+        "maior_degrau_nacional": r.maior_degrau_nacional,
+        "curva_nacional": [fatia_crua(f) for f in r.curva_nacional],
+        "degraus_nacionais": [
+            {
+                "entre": d.entre, "salto": d.salto,
+                "instante": d.instante.isoformat(),
+                "votos_depois": d.votos_depois,
+            }
+            for d in insercao.degraus("BR", r.curva_nacional)[:10]
+        ],
+        "por_uf": [
+            {
+                "uf": c.uf, "secoes": c.secoes, "amplitude": c.amplitude,
+                "maior_degrau": c.maior_degrau,
+                "degrau_controle": c.degrau_controle,
+                "excesso": c.excesso_sobre_o_controle,
+                "curva": [f.fatia_alvo for f in c.fatias],
+            }
+            for c in sorted(
+                r.curvas_por_uf, key=lambda x: -x.excesso_sobre_o_controle
+            )
+        ],
+        "degraus_marcados": [
+            {
+                "uf": d.uf, "entre": d.entre, "salto": d.salto,
+                "instante": d.instante.isoformat(),
+                "votos_depois": d.votos_depois,
+                "escore": round(d.escore, 2), "classe": d.classe_,
+            }
+            for d in r.degraus_marcados[:limite]
+        ],
+        "texturas": [
+            {
+                "campo": t.campo, "amostra": t.amostra,
+                "qui_quadrado": round(t.qui_quadrado, 1),
+                "maior_desvio": round(t.maior_desvio, 3),
+                "segundo_zero": t.segundo_zero,
+                "distintos": t.distintos,
+                "maior_simultaneidade": t.maior_simultaneidade,
+                "leitura": t.leitura,
+            }
+            for t in r.texturas
+        ],
+        "impossibilidades": [
+            {
+                "tipo": i.tipo, "secoes": i.secoes, "votos": i.votos,
+                "por_uf": i.por_uf, "pior": i.pior,
+                "explicacao": i.explicacao,
+            }
+            for i in r.impossibilidades
+        ],
     }

@@ -410,6 +410,47 @@ async def analise_urna_pareada(
     }
 
 
+@app.get("/analise/insercao", tags=["analise"])
+async def analise_insercao(
+    session: Session = Depends(get_session),
+    eleicao: int | None = Query(default=None),
+    turno: int = Query(default=2),
+    cargo: int | None = Query(default=None),
+    alvo: str | None = Query(default=None),
+    eleicao_controle: int | None = Query(default=None),
+    turno_controle: int = Query(default=1),
+    ao_vivo: bool = Query(default=False),
+) -> dict:
+    """Procura dado inserido depois e carimbado para dentro do horario.
+
+    **Nao e resultado oficial e nao conclui fraude.** Parte de uma hipotese
+    adversarial: boletins fabricados durante a pausa de transmissao e
+    injetados com hora anterior. Mede a textura dos carimbos, as
+    impossibilidades de ordem entre os instantes, e sobretudo o **degrau** na
+    fila de chegada -- um lote inserido ocupa faixa contigua da fila e carrega
+    votacao que nao e a daquela posicao.
+
+    `eleicao_controle` liga a comparacao com o outro turno, que separa "esta
+    UF transmite assim" de "esta UF transmitiu assim desta vez".
+
+    **Serve a execucao gravada**, pelo mesmo motivo dos demais.
+    """
+    padrao_eleicao, padrao_cargo = _contexto()
+    ele, carg = eleicao or padrao_eleicao, cargo or padrao_cargo
+    if not ao_vivo and eleicao_controle is None:
+        gravada = queries.analise_gravada(session, "insercao", ele, turno, carg)
+        if gravada is not None:
+            return gravada
+    return {
+        **queries.insercao_do_pleito(
+            session, ele, turno, carg, alvo,
+            eleicao_controle=eleicao_controle,
+            turno_controle=turno_controle,
+        ),
+        "ao_vivo": True,
+    }
+
+
 @app.get("/analise/boletins", tags=["analise"])
 async def analise_boletins(
     session: Session = Depends(get_session),
